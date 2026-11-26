@@ -20,7 +20,7 @@ WriteMakefile(
             repository => {
                 type => 'git',
                 url  => 'ssh://git@github.com/mlawren/p5-Sys-Cmd.git',
-                web  => 'https//github.com/mlawren/p5-Sys-Cmd',
+                web  => 'https://github.com/mlawren/p5-Sys-Cmd',
             }
         },
         release_status => 'testing',

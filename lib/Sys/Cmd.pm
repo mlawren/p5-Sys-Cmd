@@ -10,7 +10,6 @@ use Cwd             qw[getcwd];
 use Encode::Locale  qw[$ENCODING_LOCALE];      # Also Creates the 'locale' alias
 use Encode          qw[encode resolve_alias];
 use IO::Handle      qw[];
-use Log::Any        qw[$log];
 use Proc::FastSpawn qw[];
 use Sys::Cmd::Process;
 use Exporter::Tidy _map => {
