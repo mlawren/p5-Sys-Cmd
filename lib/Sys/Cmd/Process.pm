@@ -4,6 +4,8 @@ use warnings;
 use Carp     qw[];
 use Log::Any qw[$log];
 
+require Sys::Cmd;    # provides _croak
+
 our $VERSION = 'v0.0.0';
 
 ### START Class::Inline ### v0.0.1 Thu Jan 15 15:34:08 2026
