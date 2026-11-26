@@ -2,6 +2,7 @@
 ~$
 blib/
 build-stamp
+cover_db/
 extlib/
 install-stamp
 Makefile$

@@ -1,0 +1,163 @@
+#!/usr/bin/env perl
+use v5.18;
+use warnings;
+
+use lib 't/lib';
+
+use File::Temp qw[];
+use IO::Handle;
+use Sys::Cmd;
+use Sys::Cmd::TestUtil qw[fake_process];
+use Test2::V0;
+
+use constant MSWin32 => $^O eq 'MSWin32';
+
+subtest 'required arguments' => sub {
+    like(
+        dies { Sys::Cmd::Process->new },
+        qr/required initial argument\(s\)/,
+        'missing required arguments'
+    );
+    like(
+        dies {
+            Sys::Cmd::Process->new(
+                cmd    => [],
+                pid    => 0,
+                stdin  => IO::Handle->new,
+                stdout => IO::Handle->new,
+                stderr => IO::Handle->new,
+            );
+        },
+        qr/Missing cmd elements/,
+        'empty cmd'
+    );
+    like(
+        dies {
+            Sys::Cmd::Process->new(
+                cmd    => [undef],
+                pid    => 0,
+                stdin  => IO::Handle->new,
+                stdout => IO::Handle->new,
+                stderr => IO::Handle->new,
+            );
+        },
+        qr/cmd array cannot contain undef elements/,
+        'undef cmd element'
+    );
+    like(
+        warning {
+            Sys::Cmd::Process->new(
+                cmd    => ['fake'],
+                pid    => 0,
+                stdin  => IO::Handle->new,
+                stdout => IO::Handle->new,
+                stderr => IO::Handle->new,
+                bogus  => 1,
+            );
+        },
+        qr/unexpected argument 'bogus'/,
+        'unknown argument warns'
+    );
+};
+
+subtest 'attributes' => sub {
+    my $proc = fake_process( cmd => [ 'perl', '-e' ], pid => 0 );
+
+    isa_ok( $proc, 'Sys::Cmd::Process' );
+    is( $proc->cmd,         [ 'perl', '-e' ], 'cmd' );
+    is( [ $proc->cmdline ], [ 'perl', '-e' ], 'cmdline in list context' );
+    is( $proc->cmdline,     'perl -e',        'cmdline in scalar context' );
+    is( $proc->pid,         0,                'pid' );
+    isa_ok( $proc->$_, ['IO::Handle'], "$_ handle" )
+      for qw[stdin stdout stderr];
+    is( $proc->status, 'Started', 'initial status' );
+    $proc->status('Custom');
+    is( $proc->status, 'Custom', 'status is writable' );
+
+    for my $attr (qw[cmd pid stdin stdout stderr exit signal core]) {
+        like( dies { $proc->$attr('changed') },
+            qr/read-only/, "$attr is read-only" );
+    }
+};
+
+subtest 'status values' => sub {
+    my $proc = fake_process();
+
+    ok( !$proc->has__ret, 'no wait status yet' );
+    ok( !$proc->has_exit, 'no cached exit yet' );
+    like( dies { $proc->exit },   qr/before wait_child/, 'exit before wait' );
+    like( dies { $proc->signal }, qr/before wait_child/, 'signal before wait' );
+    like( dies { $proc->core },   qr/before wait_child/, 'core before wait' );
+    like(
+        dies { $proc->_ret(undef) },
+        qr/must be defined/,
+        '_ret requires a value'
+    );
+
+    my $clean = fake_process();
+    $clean->_ret(0);
+    ok( $clean->has__ret, 'wait status set' );
+    is( $clean->exit,   0, 'clean exit' );
+    is( $clean->signal, 0, 'no signal' );
+    is( $clean->core,   0, 'no core dump' );
+    ok( $clean->wait_child, 'wait_child true for clean exit' );
+    ok( $clean->wait_child, 'wait_child unchanged on second call' );
+
+    my $failed = fake_process();
+    $failed->_ret( 3 << 8 );
+    is( $failed->exit,   3, 'non-zero exit decoded' );
+    is( $failed->signal, 0, 'no signal for normal exit' );
+    ok( !$failed->wait_child, 'wait_child false for non-zero exit' );
+    ok( !$failed->wait_child, 'wait_child unchanged on second call' );
+
+    my $killed = fake_process();
+    $killed->_ret(9);
+    is( $killed->exit,   0, 'exit is 0 when signalled' );
+    is( $killed->signal, 9, 'signal decoded' );
+    ok( !$killed->wait_child, 'wait_child false when signalled' );
+
+    my $cored = fake_process();
+    $cored->_ret( ( 2 << 8 ) | 128 | 9 );
+    is( $cored->exit,   2,   'exit decoded with core/signal bits set' );
+    is( $cored->signal, 9,   'signal decoded with core bit set' );
+    is( $cored->core,   128, 'core bit decoded' );
+};
+
+subtest 'wait_child without a child' => sub {
+    my $proc = fake_process( pid => 0 );
+
+    ok( !$proc->wait_child, 'no child to reap' );
+    is( $proc->exit,   -1,  'default exit status' );
+    is( $proc->signal, 127, 'default signal value' );
+    like( $proc->status, qr/Killed/, 'status for invalid exit status' );
+};
+
+subtest 'unreapable child' => sub {
+  SKIP: {
+        skip 'waitpid semantics differ on Win32', 1 if MSWin32;
+
+        my $proc = fake_process( pid => 999_999_999 );
+        like(
+            warning { $proc->wait_child },
+            qr/Could not reap child process/,
+            'waitpid mismatch warns'
+        );
+        is( $proc->exit, 0, 'unreapable child defaults to success' );
+    }
+};
+
+subtest 'close' => sub {
+    my $stderr = File::Temp->new;
+    print {$stderr} "uncollected\n";
+    seek( $stderr, 0, 0 );
+
+    my $proc = fake_process( stderr => $stderr );
+    like(
+        warning { $proc->close },
+        qr/uncollected stderr: uncollected/,
+        'unread stderr warns on close'
+    );
+    ok( !$stderr->opened, 'stderr handle closed' );
+};
+
+done_testing();

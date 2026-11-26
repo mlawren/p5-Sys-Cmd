@@ -18,6 +18,10 @@ on runtime => sub {
 
 on develop => sub {
     requires 'App::githook::perltidy' => 0;
+    requires 'Class::Inline::Test'    => 0;
+    requires 'Devel::Cover'           => 0;
+    requires 'Test::Pod'              => 0;
+    requires 'Test::Pod::Coverage'    => 0;
 };
 
 on test => sub {

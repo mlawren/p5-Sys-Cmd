@@ -1,24 +1,26 @@
+#!/usr/bin/env perl
 # Derived from System-Command/t/10-command.t which is
 # copyright Phillipe Bruhat (BooK).
 use v5.18;
 use warnings;
 use utf8;
-use Cwd qw/cwd abs_path/;
-use Encode::Locale '$ENCODING_LOCALE';
-use Encode 'encode';
-use File::Spec;
-use File::Temp qw/tempdir/;
-use Sys::Cmd ':all';
-use Test2::V0;
 
-use constant MSWin32 => $^O eq 'MSWin32';
+use lib 't/lib';
+
+use Cwd            qw[cwd];
+use Encode         qw[encode];
+use Encode::Locale qw[$ENCODING_LOCALE];
+use File::Spec;
+use Sys::Cmd           qw[spawn];
+use Sys::Cmd::TestUtil qw[info_cmd no_utf8 temp_dir];
+use Test2::V0;
 
 diag "Test locale is '$ENCODING_LOCALE'";
 
-my $no_utf8 = $ENCODING_LOCALE !~ m/UTF-8/;
-my $dir     = abs_path( tempdir( CLEANUP => 1 ) );
-my $cwd     = cwd;
-my @info_pl = ( $^X, File::Spec->catfile( $cwd, 't', 'info.pl' ) );
+my $no_utf8 = no_utf8();
+my $dir     = temp_dir();
+my $cwd     = cwd();
+my @info_pl = info_cmd();
 
 $ENV{TO_BE_DELETED} = 'LATER';
 $ENV{WIDE_CHAR}     = encode( locale => '✅' ) unless $no_utf8;
@@ -37,36 +39,18 @@ my @tests = (
     },
     {
         test    => 'env',
-        cmdline => [
-            @info_pl,
-            {
-                env => {
-                    SYS_CMD => 'Sys::Cmd',
-                }
-            },
-        ],
-        result => {
-            env => {
-                SYS_CMD => 'Sys::Cmd',
-            },
+        cmdline => [ @info_pl, { env => { SYS_CMD => 'Sys::Cmd' } } ],
+        result  => {
+            env    => { SYS_CMD => 'Sys::Cmd' },
             status => qr/Terminated/,
         },
     },
     {
         test    => 'env UTF-8',
         no_utf8 => $no_utf8,
-        cmdline => [
-            @info_pl,
-            {
-                env => {
-                    UTF8_CHECK => 'Défaut',
-                }
-            }
-        ],
-        result => {
-            env => {
-                UTF8_CHECK => 'Défaut',
-            },
+        cmdline => [ @info_pl, { env => { UTF8_CHECK => 'Défaut' } } ],
+        result  => {
+            env    => { UTF8_CHECK => 'Défaut' },
             status => qr/Terminated/,
         },
     },
@@ -189,26 +173,22 @@ my @fail = (
         test    => 'chdir fail',
         cmdline =>
           [ @info_pl, { dir => File::Spec->catdir( $dir, 'nothere' ) } ],
-        fail   => qr/directory not found/,
-        result => {},
+        fail => qr/directory not found/,
     },
     {
         test    => 'command not found',
         cmdline => ['no_command_x77328efe'],
         fail    => qr/^command not found/,
-        result  => {},
     },
     {
         test    => 'not executable',
         cmdline => [__FILE__],
         fail    => qr/^command not executable/,
-        result  => {},
     },
     {
         test    => 'execute a directory',
         cmdline => ['t'],
         fail    => qr/^command not found/,
-        result  => {},
     },
 );
 
@@ -217,53 +197,44 @@ sub do_test {
     my @argv  = grep { !ref } @{ $t->{cmdline} };
     my ($opt) = grep { ref } @{ $t->{cmdline} };
 
-    # run the command
-
     my $proc = eval { spawn( @{ $t->{cmdline} } ) };
     if ( $t->{fail} ) {
-        ok( !$proc,
-                $t->{test}
-              . ': command failed: '
-              . ( defined $proc ? $proc : '' ) );
-        like( $@, $t->{fail}, $t->{test} . ': expected error message' );
+        ok( !$proc, "$t->{test}: command failed" );
+        like( $@, $t->{fail}, "$t->{test}: expected error message" );
         return;
     }
     die $@ if $@;
 
     isa_ok( $proc, 'Sys::Cmd::Process' );
 
-    # test the handles
-    for my $handle (qw( stdin stdout stderr )) {
+    for my $handle (qw[ stdin stdout stderr ]) {
         isa_ok( $proc->$handle, 'IO::Handle' );
-        if ( $handle eq 'stdin' ) {
-            my $opened = !exists $t->{result}{input};
-            is( $proc->$handle->opened,
-                $opened, "$t->{test}: $handle @{[ !$opened && 'not ']}opened" );
-        }
-        else {
-            ok( $proc->$handle->opened, "$t->{test}: $handle opened" );
-        }
+        my $opened = $handle eq 'stdin' ? !exists $t->{result}{input} : 1;
+        is( $proc->$handle->opened,
+            $opened,
+            "$t->{test}: $handle " . ( $opened ? 'opened' : 'not opened' ) );
     }
 
-    is( [ $proc->cmdline ], \@argv, $t->{test} . ': cmdline ' . "@argv" );
+    is( [ $proc->cmdline ], \@argv, "$t->{test}: cmdline @argv" );
 
-    # Set @argv to just the script arguments
-    shift @argv;
-    shift @argv;
+    # The first two elements are the perl binary and the fixture script.
+    splice @argv, 0, 2;
 
-    # get the outputs
-    my $errput = join '', $proc->stderr->getlines();
-    is( $errput, $t->{result}->{err} // '', $t->{test} . ': stderr match' );
+    is(
+        join( '', $proc->stderr->getlines ),
+        $t->{result}{err} // '',
+        "$t->{test}: stderr match"
+    );
 
-    my $output = join '', $proc->stdout->getlines();
-    ok( !!$output, $t->{test} . ': stdout returned something' ) || return;
+    my $output = join '', $proc->stdout->getlines;
+    ok( !!$output, "$t->{test}: stdout returned something" ) || return;
 
     my $info;
     eval $output;
     die $@ if $@;
-    ok( !!$info, $t->{test} . ': output parses to $info' );
+    ok( !!$info, "$t->{test}: output parses to \$info" );
 
-    is( $info->{argv}, \@argv, $t->{test} . ": argument match @argv" );
+    is( $info->{argv}, \@argv, "$t->{test}: argument match @argv" );
 
     {
         local %ENV = %ENV;
@@ -277,295 +248,31 @@ sub do_test {
                 delete $ENV{$keybytes};
             }
         }
-        if ( exists $t->{result}->{dir} and $^O eq 'MSWin32' ) {
-            $ENV{PWD} = $t->{result}->{dir};
+        if ( exists $t->{result}{dir} and $^O eq 'MSWin32' ) {
+            $ENV{PWD} = $t->{result}{dir};
         }
 
-        is( $info->{env}, \%ENV, $t->{test} . ': environments match' );
+        is( $info->{env}, \%ENV, "$t->{test}: environments match" );
     }
 
-    is(
-        $info->{input},
-        $t->{result}{input} || '',
-        $t->{test} . ': input match'
-    );
-    is( $info->{pid}, $proc->pid, $t->{test} . ': pid match' );
-    is(
-        $info->{cwd},
-        fc( $t->{result}{dir} || $cwd ),
-        $t->{test} . ': dir match'
-    );
+    is( $info->{input}, $t->{result}{input} || '', "$t->{test}: input match" );
+    is( $info->{pid},   $proc->pid,                "$t->{test}: pid match" );
+    is( $info->{cwd}, fc( $t->{result}{dir} || $cwd ),
+        "$t->{test}: dir match" );
 
-    # close and check
-    $proc->close();
-    $proc->wait_child();
-    is( $proc->exit,   0, $t->{test} . ': exit 0' );
-    is( $proc->signal, 0, $t->{test} . ': no signal received' );
-    is(
-        $proc->core,
-        $t->{result}->{core} || 0,
-        $t->{test} . ': no core dumped'
-    );
-    like $proc->status, $t->{result}->{status},
-      $t->{test} . ': status ' . $proc->status;
+    $proc->close;
+    $proc->wait_child;
+    is( $proc->exit,   0, "$t->{test}: exit 0" );
+    is( $proc->signal, 0, "$t->{test}: no signal received" );
+    is( $proc->core,   0, "$t->{test}: no core dumped" );
+    like( $proc->status, $t->{result}{status}, "$t->{test}: status" );
 }
 
 for my $t ( @tests, @fail ) {
   SKIP: {
-        skip $t->{test} . ' skipped under this locale' if $t->{no_utf8};
-        subtest $t->{test}, \&do_test, $t;
+        skip "$t->{test} skipped under this locale" if $t->{no_utf8};
+        subtest $t->{test} => \&do_test, $t;
     }
 }
-
-subtest 'signal', sub {
-    my $proc = spawn($^X);
-
-    kill 9, $proc->pid;
-    is $proc->wait_child, !1, 'wait_child false';
-    is $proc->exit,       0,  'exit is zero...';
-
-  SKIP: {
-        skip 'signals do not work on Win32', 1 if $^O eq 'MSWin32';
-
-        is $proc->signal, 9, 'matching signal 9';
-        like $proc->status, qr/Killed/, 'status ' . $proc->status;
-    }
-
-};
-
-SKIP: {
-    skip "coderefs not supported on Win32", 1 if $^O eq 'MSWin32';
-    use Cwd 'abs_path';
-    my $tdir = abs_path('t');
-
-    subtest 'coderef', sub {
-
-        my $proc = spawn(
-            sub {
-                my $d = cwd();
-                while ( my $line = <STDIN> ) {
-                    print STDOUT $d . ': ' . $line;
-                }
-                exit 3;
-            },
-            { dir => $tdir },
-        );
-
-        foreach my $i ( 1 .. 10 ) {
-            $proc->stdin->print( $i . "\n" );
-            my $res = $proc->stdout->getline;
-            chomp $res if defined $res;
-            is $res, "$tdir: $i", "coderef: echo $i";
-        }
-        unless ($no_utf8) {
-            my $i = 'Zürich';
-            $proc->stdin->print( $i . "\n" );
-            my $res = $proc->stdout->getline;
-            chomp $res if defined $res;
-            is $res, "$tdir: $i", "coderef: echo $i";
-        }
-
-        $proc->close;
-        $proc->wait_child;
-        is $proc->exit, 3, 'coderef: exit 3';
-        like $proc->status, qr/Non-zero/, 'coderef: status ' . $proc->status;
-    };
-}
-
-subtest 'run', sub {
-    my ( $out, $err, $info, $exit );
-    my $errstr = 'Parachute Please! ' . ( $no_utf8 ? '' : '✈️' );
-
-    subtest 'return out', sub {
-        $info = $out = $err = $exit = undef;
-        no_warnings { $out = run(@info_pl) };
-        eval $out;
-        die $@ if $@;
-        is ref($info), 'HASH', 'run() returned $info = { ... }';
-    };
-
-    subtest 'warn on stderr', sub {
-        $info = $out = $err = $exit = undef;
-        $err =
-          warning { run( @info_pl, { env => { SYS_CMD_ERR => $errstr }, } ) };
-        like $err, qr/$errstr/, 'stderr raised warning ' . $errstr;
-    };
-
-    subtest 'catch out, err and exit in vars', sub {
-        $info = $out = $err = $exit = undef;
-        ok(
-            no_warnings {
-                run(
-                    @info_pl,
-                    {
-                        out  => \$out,
-                        err  => \$err,
-                        exit => \$exit,
-                    }
-                )
-            },
-            'no warnings'
-        );
-        eval $out;
-        die $@ if $@;
-        is ref($info), 'HASH', 'run() put $info into \$out';
-        is $err,       '',     'run() $err empty on zero warnings';
-        is $exit,      0,      'run() $exit set 0';
-
-        $info = $out = $err = $exit = undef;
-        ok(
-            no_warnings {
-                run(
-                    @info_pl,
-                    {
-                        out  => \$out,
-                        err  => \$err,
-                        env  => { SYS_CMD_ERR => $errstr },
-                        exit => \$exit,
-                    }
-                )
-            },
-            'no warnings'
-        );
-        eval $out;
-        die $@ if $@;
-        is ref($info), 'HASH',         'run() put $info into \$out';
-        is $err,       $errstr . "\n", '$err is ' . $errstr;
-        is $exit,      0,              'run() $exit set 0';
-
-        $info = $out = $err = $exit = undef;
-        ok(
-            no_warnings {
-                ok(
-                    lives {
-                        run(
-                            @info_pl,
-                            {
-                                out => \$out,
-                                err => \$err,
-                                env => {
-                                    SYS_CMD_ERR  => $errstr,
-                                    SYS_CMD_EXIT => 2,
-                                },
-                                exit => \$exit,
-                            }
-                        )
-                    },
-                    'no exception'
-                )
-            },
-            'no warnings'
-        );
-        eval $out;
-        die $@ if $@;
-
-        is ref($info), 'HASH',         'run() put $info into \$out';
-        is $err,       $errstr . "\n", '$err is ' . $errstr;
-        is $exit,      2,              "exit is $exit";
-    };
-
-    # Test early ->core. Cannot test ->exit here, as even on exception
-    # $proc->{exit} jumps into existance, and wait_child uses
-    # ->has_exit.
-    $info = $out = $err = $exit = undef;
-    my $proc = spawn(@info_pl);
-
-    like(
-        dies { $proc->core },
-        qr/before wait_child/,
-        'exit,core,signal only valid after wait_child'
-    );
-    $proc->wait_child;
-    is $proc->core, 0, 'core status 0';
-
-};
-
-SKIP: {
-    my $ls =
-      eval { runsub( 'ls', { dir => 't', env => { STUFF => 'stuff', }, } ) };
-    skip "No ls?: $@", 1 if $@;
-
-    subtest 'runsub', sub {
-        my ( $out, @out );
-        @out = $ls->();
-        is scalar @out, 4, 'ls t/';
-
-        @out = ();
-        $ls->( '../lib', { out => \$out } );
-        @out = split /\n/, $out;
-        is scalar @out, 1, 'ls ../lib -> $out';
-    };
-}
-
-SKIP: {
-    my $cat =
-      eval { spawnsub( 'cat', { dir => 't', env => { STUFF => 'stuff', }, } ) };
-    skip "No cat?: $@", 1 if $@;
-
-    subtest 'spawnsub', sub {
-        my @kids;
-        foreach my $i ( 0 .. 4 ) {
-            $kids[$i] = $cat->();
-        }
-        foreach my $i ( 0 .. 4 ) {
-            $kids[$i]->stdin->print( sprintf "Hello %d\n", $kids[$i]->pid );
-            $kids[$i]->stdin->close;
-        }
-        like $_->stdout->getline, qr/Hello \d+/, 'Hello from PID ' . $_->pid
-          for @kids;
-        ok $_->wait_child, 'wait_child' for @kids;
-    };
-}
-
-#subtest 'mock run', sub {
-#    my $cmd = syscmd(
-#        'junk',
-#        {
-#            input => "input here\n",
-#            mock  => sub {
-#                my $proc = shift // return warn "No proc?";
-#                like $proc->input, qr/in/, 'in is ' . $proc->input;
-#
-#                #                diag 'mocked: ' . $proc->cmdline;
-#                [
-#                    $proc->cmd->[1],         # out
-#                    $proc->cmd->[2],         # err
-#                    $proc->cmd->[3] // 0,    # exit
-#                    $proc->cmd->[4] // 0,    # core
-#                    $proc->cmd->[5] // 0,    # signal
-#                ];
-#
-#            }
-#        }
-#    );
-#
-#    my ( $out, $err );
-#    $out = $err = undef;
-#    $out = $cmd->run( "out1\n", '', 0, 0, 0 );
-#    is $out, "out1\n", 'mock scalar out';
-#
-#    $out = $err = undef;
-#    $cmd->run(
-#        "out1\n", "err1\n", 0, 0, 0,
-#        {
-#            input => 'in1',
-#            out   => \$out,
-#            err   => \$err,
-#        }
-#    );
-#    is $out, "out1\n", 'mock ref out';
-#    is $err, "err1\n", 'mock ref err';
-#
-#    $out = $err = undef;
-#    my $proc = $cmd->spawn( "out1\n", "err1\n", 13, 23, 33 );
-#    $out = $proc->stdout->getline;
-#    $err = $proc->stderr->getline;
-#    $proc->wait_child;
-#    is $out, "out1\n", 'mock ref out';
-#    is $err, "err1\n", 'mock ref err';
-#    is( $proc->exit,   13, 'mock exit' );
-#    is( $proc->core,   33, 'mock core' );
-#    is( $proc->signal, 23, 'mock signal' );
-#};
 
 done_testing();

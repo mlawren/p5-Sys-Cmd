@@ -16,6 +16,10 @@ v0.0.0 (yyyy-mm-dd)
 
     Improvements:
         - New tests for runsub and spawnsub.
+        - Split the test suite into focused files with shared helpers,
+          adding unit tests for construction, process status handling,
+          logging and non-UTF-8 locales.
+        - Add an author-only coverage threshold check.
         - Log normal start and stop events with Log::Any (abnormal
           events were already logged).
 
