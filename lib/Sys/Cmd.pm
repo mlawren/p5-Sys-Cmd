@@ -479,10 +479,6 @@ sub _run {
     }
 }
 
-# Legacy object interface, undocumented.
-sub run   { _syscmd(@_)->_run }
-sub spawn { _syscmd(@_)->_spawn }
-
 1;
 
 __END__
