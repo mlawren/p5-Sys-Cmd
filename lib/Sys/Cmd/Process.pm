@@ -265,6 +265,7 @@ sub wait_child {
                 $log->warn(
                     'Killed',
                     {
+                        cmd    => $self->cmd,
                         pid    => $self->pid,
                         signal => $self->signal,
                         core   => $self->core
@@ -275,6 +276,7 @@ sub wait_child {
                 $log->warn(
                     'Non-zero exit',
                     {
+                        cmd  => $self->cmd,
                         pid  => $self->pid,
                         exit => $self->exit
                     }
