@@ -3,6 +3,7 @@ v0.0.0 (yyyy-mm-dd)
     API / Behaviour Changes:
         - Remove the "on_exit" feature
         - Remove the undocumented experimental "mock" option
+        - Remove the broken legacy object/class run() and spawn() methods
 
     Bug Fixes:
         - Make spawnsub actually callable.
@@ -10,6 +11,12 @@ v0.0.0 (yyyy-mm-dd)
           inital call.
         - Merge all template and call-time env values when using
           runsub/spawnsub (previously only one key from each was kept).
+        - Treat an empty ARRAY input as no input.
+        - Avoid corrupting a shared env hash when encoding fails.
+        - Allow Sys::Cmd::Process to be loaded without Sys::Cmd.
+        - Report cwd save/restore failures instead of leaving the process
+          in the wrong directory.
+        - Avoid an uninitialized warning for invalid _ret() values.
 
     New Features:
         - None.
@@ -19,12 +26,16 @@ v0.0.0 (yyyy-mm-dd)
         - Split the test suite into focused files with shared helpers,
           adding unit tests for construction, process status handling,
           logging and non-UTF-8 locales.
+        - Add regression tests for environment, input and cwd handling.
         - Add an author-only coverage threshold check.
         - Log normal start and stop events with Log::Any (abnormal
           events were already logged).
 
     Packaging/Dependencies:
-        - None.
+        - Declare runtime Cwd, File::Spec and IO::Select dependencies.
+        - Remove the unused File::chdir dependency.
+        - Add author dependencies for coverage and POD checks.
+        - Fix the repository URL in Makefile.PL.
 
 v0.986.3 (2025-12-11)
 
