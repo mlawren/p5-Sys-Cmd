@@ -412,8 +412,8 @@ sub _spawn {
         local $SIG{PIPE} =
           sub { warn "Broken pipe when writing to:" . $proc->cmdline };
 
-        if ( ( 'ARRAY' eq ref $input ) && @$input ) {
-            $proc->stdin->print(@$input);
+        if ( 'ARRAY' eq ref $input ) {
+            $proc->stdin->print(@$input) if @$input;
         }
         elsif ( length $input ) {
             $proc->stdin->print($input);
