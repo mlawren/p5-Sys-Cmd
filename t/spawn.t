@@ -4,8 +4,10 @@ use warnings;
 
 use lib 't/lib';
 
+use Cwd qw[cwd];
+use File::Spec;
 use Sys::Cmd           qw[spawn];
-use Sys::Cmd::TestUtil qw[info_cmd];
+use Sys::Cmd::TestUtil qw[info_cmd temp_dir];
 use Test2::V0;
 
 use constant MSWin32 => $^O eq 'MSWin32';
@@ -78,6 +80,39 @@ subtest 'signal termination' => sub {
         is( $proc->signal, 9, 'signal 9' );
         like( $proc->status, qr/Killed/, 'killed status' );
     }
+};
+
+subtest 'cwd save and restore' => sub {
+    my $before = cwd();
+    my $dir    = temp_dir();
+
+    my $proc = spawn( @info, { dir => $dir } );
+    ok( $proc, 'spawn with dir succeeds' );
+    is( cwd(), $before, 'cwd restored after spawn' );
+
+    $proc->close;
+    $proc->wait_child;
+};
+
+subtest 'getcwd failure' => sub {
+    my $before = cwd();
+    local *Sys::Cmd::getcwd = sub { undef };
+
+    my $proc = eval { spawn( @info, { dir => temp_dir() } ) };
+    ok( !$proc, 'spawn fails when getcwd fails' );
+    like( $@, qr/^getcwd:/, 'getcwd error' );
+    is( cwd(), $before, 'cwd unchanged' );
+};
+
+subtest 'cwd restore failure' => sub {
+    my $before  = cwd();
+    my $missing = File::Spec->catdir( temp_dir(), 'missing' );
+    local *Sys::Cmd::getcwd = sub { $missing };
+
+    my $proc = eval { spawn( @info, { dir => $before } ) };
+    ok( !$proc, 'spawn fails when cwd restore fails' );
+    like( $@, qr/^chdir \Q$missing\E: /, 'restore error' );
+    is( cwd(), $before, 'cwd unchanged' );
 };
 
 done_testing();

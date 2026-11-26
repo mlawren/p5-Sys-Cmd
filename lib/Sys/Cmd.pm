@@ -371,7 +371,12 @@ sub _fork {
 sub _spawn {
     my $self = shift;
     my $dir  = $self->dir;
-    my $cwd  = getcwd if defined $dir;
+    my $cwd;
+
+    if ( defined $dir ) {
+        $cwd = getcwd;
+        die "getcwd: $!" unless defined $cwd;
+    }
 
     my $proc = eval {
         local %ENV = %ENV;
@@ -396,10 +401,16 @@ sub _spawn {
     };
 
     my $err = $@;
+
+    my $restore_err;
     if ( defined $dir ) {
-        chdir $cwd or warn "chdir $cwd: $!";
+        my $ok = chdir $cwd;
+        $restore_err = "chdir $cwd: $!" unless $ok;
     }
-    die $err if $err;
+
+    die join( '; ', $err, $restore_err ) if $err && defined $restore_err;
+    die $restore_err                     if defined $restore_err;
+    die $err                             if $err;
 
     my $enc = ':encoding(' . $self->encoding . ')';
     binmode( $proc->stdin,  $enc ) or warn "binmode stdin: $!";
