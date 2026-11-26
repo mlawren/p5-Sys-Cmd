@@ -8,6 +8,8 @@ v0.0.0 (yyyy-mm-dd)
         - Make spawnsub actually callable.
         - Make subsequent calls to wait_child() return the same as the
           inital call.
+        - Merge all template and call-time env values when using
+          runsub/spawnsub (previously only one key from each was kept).
 
     New Features:
         - None.

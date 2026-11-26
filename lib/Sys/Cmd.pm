@@ -190,7 +190,7 @@ sub _syscmd {
     if ($template) {
         $opts->{cmd} = [ @{ $template->cmd }, @cmd ];
         if ( exists $opts->{env} ) {
-            my %env = ( each %{ $template->env }, each %{ $opts->{env} } );
+            my %env = ( %{ $template->env // {} }, %{ $opts->{env} } );
             $opts->{env} = \%env;
         }
         return Sys::Cmd->new( { %$template, %$opts } );
