@@ -377,7 +377,9 @@ sub _spawn {
     my $proc = eval {
         local %ENV = %ENV;
         my $enc = $self->encoding;
-        while ( my ( $key, $val ) = each %{ $self->env // {} } ) {
+        my $env = $self->env // {};
+        for my $key ( keys %$env ) {
+            my $val      = $env->{$key};
             my $keybytes = encode( $enc, $key, Encode::FB_CROAK );
             if ( defined $val ) {
                 $ENV{$keybytes} = encode( $enc, $val, Encode::FB_CROAK );
