@@ -11,6 +11,7 @@ use Test2::V0;
 #   make
 #   cover -delete
 #   HARNESS_PERL_SWITCHES='-MDevel::Cover=-db,cover_db' prove -lr t
+#   cover -report text
 #
 # The 'make' step is needed because Devel::Cover reports on blib/lib.
 

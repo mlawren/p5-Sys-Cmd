@@ -21,6 +21,40 @@ subtest 'return values' => sub {
     like( join( '', @lines ), qr/\$info =/, 'list output contains the dump' );
 };
 
+subtest 'empty array input' => sub {
+    my $out = run( $^X, '-e', 'print <STDIN>', { input => [] } );
+    is( $out, '', 'empty array writes no input' );
+};
+
+subtest 'shared env after failed encode' => sub {
+    my $env = {
+        FIRST_ENV  => 'one',
+        SECOND_ENV => 'two',
+        THIRD_ENV  => 'three',
+    };
+    my @order = keys %$env;
+    my $first = $order[0];
+    my $bad   = $order[1];
+    my $orig  = \&Sys::Cmd::encode;
+
+    local *Sys::Cmd::encode = sub {
+        die "bad encode: $_[1]\n" if defined $_[1] && $_[1] eq $bad;
+        goto &$orig;
+    };
+
+    my $err = dies { run( @info, { env => $env } ) };
+    like( $err, qr/^bad encode: \Q$bad\E/m, 'encode failure reported' );
+
+    delete $env->{$bad};
+
+    my $out = run( @info, { env => $env } );
+    like(
+        $out,
+        qr/'\Q$first\E' => '\Q$env->{$first}\E'/,
+        'shared env keeps the first entry'
+    );
+};
+
 subtest 'output refs' => sub {
     my ( $out, $err, $exit ) = ( undef, undef, undef );
 

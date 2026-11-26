@@ -4,10 +4,11 @@ use warnings;
 
 use lib 't/lib';
 
+use File::Spec;
 use File::Temp qw[];
 use IO::Handle;
 use Sys::Cmd;
-use Sys::Cmd::TestUtil qw[fake_process];
+use Sys::Cmd::TestUtil qw[fake_process project_root];
 use Test2::V0;
 
 use constant MSWin32 => $^O eq 'MSWin32';
@@ -58,6 +59,36 @@ subtest 'required arguments' => sub {
         qr/unexpected argument 'bogus'/,
         'unknown argument warns'
     );
+};
+
+subtest 'direct loading' => sub {
+    my $program = <<'PERL';
+use IO::Handle;
+use Sys::Cmd::Process;
+eval {
+    Sys::Cmd::Process->new(
+        cmd    => [],
+        pid    => 0,
+        stdin  => IO::Handle->new,
+        stdout => IO::Handle->new,
+        stderr => IO::Handle->new,
+    );
+};
+print $@;
+PERL
+
+    open my $fh, '-|', $^X, '-I' . File::Spec->catdir( project_root(), 'lib' ),
+      '-e', $program
+      or die "open: $!";
+    my $err = do { local $/; <$fh> };
+    close $fh;
+
+    like(
+        $err,
+        qr/Missing cmd elements/,
+        'validation works when loaded directly'
+    );
+    unlike( $err, qr/Undefined subroutine/, 'no missing _croak' );
 };
 
 subtest 'attributes' => sub {
