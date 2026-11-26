@@ -144,8 +144,7 @@ sub stdout { __RO() if @_ > 1; $_[0]{'stdout'} // undef }
     _ret => {
         is  => 'rw',
         isa => sub {
-            defined( $_[0] )
-              or die Data::Dumper::Dumper( \@_ ) . "_ret must be defined! @_";
+            defined( $_[0] ) or die "_ret must be defined!\n";
             $_[0];
         },
         init_arg  => undef,
