@@ -2,6 +2,7 @@ v0.0.0 (yyyy-mm-dd)
 
     API / Behaviour Changes:
         - Remove the "on_exit" feature
+        - Remove the undocumented experimental "mock" option
 
     Bug Fixes:
         - Make spawnsub actually callable.

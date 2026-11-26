@@ -86,11 +86,8 @@ sub _NEW {
     $_[0]{'env'} = eval { $_FIELDS->{'env'}->{'isa'}->( $_[0]{'env'} ) }
       if exists $_[0]{'env'};
     delete $_[0]{'env'} || Carp::confess( 'Sys::Cmd env: ' . $@ ) if $@;
-    $_[0]{'mock'} = eval { $_FIELDS->{'mock'}->{'isa'}->( $_[0]{'mock'} ) }
-      if exists $_[0]{'mock'};
-    delete $_[0]{'mock'} || Carp::confess( 'Sys::Cmd mock: ' . $@ ) if $@;
     map { delete $_[1]->{$_} } '_coderef', 'cmd', 'dir', 'encoding', 'env',
-      'err', 'exit', 'input', 'log_any', 'mock', 'out';
+      'err', 'exit', 'input', 'log_any', 'out';
 }
 
 sub __RO {
@@ -121,17 +118,7 @@ sub err     { __RO() if @_ > 1; $_[0]{'err'}     // undef }
 sub exit    { __RO() if @_ > 1; $_[0]{'exit'}    // undef }
 sub input   { __RO() if @_ > 1; $_[0]{'input'}   // undef }
 sub log_any { __RO() if @_ > 1; $_[0]{'log_any'} // undef }
-
-sub mock {
-    if ( @_ > 1 ) {
-        $_[0]{'mock'} = eval { $_FIELDS->{'mock'}->{'isa'}->( $_[1] ) };
-        delete $_[0]{'mock'}
-          || Carp::confess( 'invalid (Sys::Cmd::mock) value: ' . $@ )
-          if $@;
-    }
-    $_[0]{'mock'} // undef;
-}
-sub out { __RO() if @_ > 1; $_[0]{'out'} // undef }
+sub out     { __RO() if @_ > 1; $_[0]{'out'}     // undef }
 @_CLASS = grep 1,    ### END Class::Inline ###
   {
     cmd => {
@@ -176,14 +163,6 @@ sub out { __RO() if @_ > 1; $_[0]{'out'} // undef }
     out     => {},
     err     => {},
     exit    => {},
-    mock    => {
-        is  => 'rw',
-        isa => sub {
-            ( ( not defined $_[0] ) || 'CODE' eq ref $_[0] )
-              || _croak('must be CODEref');
-            $_[0];
-        },
-    },
   };
 
 sub _croak {
@@ -219,8 +198,7 @@ sub _syscmd {
 
     _croak('$cmd must be defined') unless @cmd && defined $cmd[0];
 
-    if ( 'CODE' ne ref( $cmd[0] ) and not $opts->{mock} ) {
-        delete $opts->{mock};
+    if ( 'CODE' ne ref( $cmd[0] ) ) {
         require File::Spec;
         if ( File::Spec->splitdir( $cmd[0] ) == 1 ) {
             require File::Which;
@@ -649,16 +627,6 @@ undefined value (the default) leaves the handle open.
 Some commands close their standard input on startup, which causes a
 SIGPIPE when trying to write to it, for which B<Sys::Cmd> will warn.
 
-=begin comment
-
-=item mock
-
-A subroutine reference which runs instead of the actual command, which
-provides the fake outputs and exit values. See L</"MOCKING"> below for
-details.
-
-=end comment
-
 =back
 
 =head1 FUNCTIONS
@@ -769,47 +737,6 @@ When called, additional arguments and options are I<merged>.
     $_->wait_child for @kids;
 
 =back
-
-=begin comment
-
-=head1 MOCKING (EXPERIMENTAL!)
-
-The C<mock> subroutine, when given, runs instead of the command line
-process. It is passed the B<Sys::Cmd::Process> object as its first
-argument, which gives it access to the cmdline, dir, env, encoding,
-attributes as methods.
-
-    run(
-        'junk',
-        {
-            input => 'food',
-            mock  => sub {
-                my $proc  = shift;
-                my $input = shift;
-                [ $proc->cmdline . ":Thanks for $input!\n", '', 0 ];
-            }
-        }
-    );
-
-It is required to return an ARRAY reference (possibly empty), with the
-following elements:
-
-    [
-        "standard output\n",    # default ''
-        "standard error\n",     # default ''
-        $exit,                  # default 0
-        $signal,                # default 0
-        $core,                  # default 0
-    ]
-
-Those values are then returned from C<run> as usual. At present this
-feature is not useful for interactive (i.e. spawned) use, as it does
-not dynamically respond to calls to C<$proc->stdin->print()>.
-
-Note that this interface is B<EXPERIMENTAL> and subject to change!
-Don't use it anywhere you can't deal with breakage!
-
-=end comment
 
 =head1 ALTERNATIVES
 
