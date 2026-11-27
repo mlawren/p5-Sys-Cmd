@@ -11,15 +11,25 @@ use IO::Handle      qw[];
 use Proc::FastSpawn qw[];
 use Sys::Cmd::Process;
 use Exporter::Tidy _map => {
-    run    => sub { Sys::Cmd->_new_from(@_)->_run },
-    spawn  => sub { Sys::Cmd->_new_from(@_)->_spawn },
+    run   => sub { Sys::Cmd->_new_from(@_)->_run },
+    spawn => sub {
+        my $cmd  = Sys::Cmd->_new_from(@_);
+        my $proc = $cmd->_spawn;
+        $cmd->_write_input($proc);
+        return $proc;
+    },
     runsub => sub {
         my $cmd = Sys::Cmd->_new_from(@_);
         sub { @_ ? $cmd->_merge_with(@_)->_run : $cmd->_run }
     },
     spawnsub => sub {
         my $cmd = Sys::Cmd->_new_from(@_);
-        sub { @_ ? $cmd->_merge_with(@_)->_spawn : $cmd->_spawn }
+        sub {
+            my $this = @_ ? $cmd->_merge_with(@_) : $cmd;
+            my $proc = $this->_spawn;
+            $this->_write_input($proc);
+            return $proc;
+        }
     },
 };
 
@@ -408,22 +418,24 @@ sub _spawn {
 
     $proc->stdin->autoflush(1);
 
-    # some input was provided
-    if ( defined( my $input = $self->input ) ) {
-        local $SIG{PIPE} =
-          sub { warn "Broken pipe when writing to:" . $proc->cmdline };
+    $proc;
+}
 
-        if ( 'ARRAY' eq ref $input ) {
-            $proc->stdin->print(@$input) if @$input;
-        }
-        elsif ( length $input ) {
-            $proc->stdin->print($input);
-        }
+sub _write_input {
+    my ( $self, $proc ) = @_;
+    return unless defined( my $input = $self->input );
 
-        $proc->stdin->close;
+    local $SIG{PIPE} =
+      sub { warn "Broken pipe when writing to:" . $proc->cmdline };
+
+    if ( 'ARRAY' eq ref $input ) {
+        $proc->stdin->print(@$input) if @$input;
+    }
+    elsif ( length $input ) {
+        $proc->stdin->print($input);
     }
 
-    $proc;
+    $proc->stdin->close;
 }
 
 sub _run {
@@ -431,27 +443,68 @@ sub _run {
     my $proc   = $self->_spawn;
     my $stderr = $proc->stderr;
     my $stdout = $proc->stdout;
+    my $stdin  = $proc->stdin;
 
     # Select idea borrowed from System::Command
     require IO::Select;
-    my $select = IO::Select->new( $stdout, $stderr );
+    my $read  = IO::Select->new( $stdout, $stderr );
+    my $write = IO::Select->new;
+    my ( $bytes, $offset ) = ( '', 0 );
+
+    if ( defined( my $input = $self->input ) ) {
+        my @parts = 'ARRAY' eq ref $input ? @$input : ($input);
+        my $enc   = $self->encoding;
+        $bytes = join '', map {
+                utf8::is_utf8($_)
+              ? encode( $enc, $_, Encode::FB_CROAK | Encode::LEAVE_SRC )
+              : $_
+        } @parts;
+        if ( length $bytes ) {
+            binmode( $stdin, ':raw' ) or warn "binmode stdin: $!";
+            $write->add($stdin);
+        }
+        else {
+            $stdin->close;
+        }
+    }
+
     my @err;
     my @out;
+    local $SIG{PIPE} =
+      sub { warn "Broken pipe when writing to:" . $proc->cmdline };
 
-    while ( my @ready = $select->can_read ) {
-        for my $fh (@ready) {
+    while ( $read->count || $write->count ) {
+        my ( $ready_read, $ready_write ) =
+          IO::Select->select( $read, $write, undef );
+
+        for my $fh (@$ready_write) {
+            my $written = syswrite( $fh, $bytes, 4096, $offset );
+            if ( !defined $written || !$written ) {
+                warn "syswrite: $!" if !defined $written;
+                $write->remove($fh);
+                $fh->close;
+                next;
+            }
+            $offset += $written;
+            if ( $offset >= length $bytes ) {
+                $write->remove($fh);
+                $fh->close;
+            }
+        }
+
+        for my $fh (@$ready_read) {
             my $dest = $fh == $stdout ? \@out : \@err;
             if ( defined( my $line = <$fh> ) ) {
                 push @$dest, $line;
             }
             else {
-                $select->remove($fh);
+                $read->remove($fh);
                 $fh->close;
             }
         }
     }
 
-    $proc->stdin->close;
+    $stdin->close;
     my $ok = $proc->wait_child;
 
     if ( my $ref = $self->exit ) {

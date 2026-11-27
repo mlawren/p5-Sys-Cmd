@@ -4,6 +4,8 @@ use warnings;
 
 use lib 't/lib';
 
+use Encode             qw[decode encode];
+use POSIX              qw[WNOHANG _exit];
 use Sys::Cmd           qw[run];
 use Sys::Cmd::TestUtil qw[info_cmd no_utf8];
 use Test2::V0;
@@ -24,6 +26,60 @@ subtest 'return values' => sub {
 subtest 'empty array input' => sub {
     my $out = run( $^X, '-e', 'print <STDIN>', { input => [] } );
     is( $out, '', 'empty array writes no input' );
+};
+
+SKIP: {
+    skip 'fork-based timeout check is unreliable on Win32', 2
+      if $^O eq 'MSWin32';
+
+    my $pid = fork();
+    die "fork: $!" unless defined $pid;
+
+    if ( !$pid ) {
+        my @input = map { ( 'x' x 1024 ) . "\n" } 1 .. 200;
+        my $out   = run(
+            $^X, '-e',
+            'print "got: $_" while <STDIN>',
+            { input => \@input, err => \my $err }
+        );
+        _exit( ( () = $out =~ /^got: /mg ) == 200 ? 0 : 1 );
+    }
+
+    my $done;
+    for ( 1 .. 100 ) {
+        $done = waitpid( $pid, WNOHANG );
+        last if $done;
+        select undef, undef, undef, 0.1;
+    }
+
+    my $timed_out = !$done;
+    kill 9, $pid if $timed_out;
+    waitpid( $pid, 0 ) if $timed_out;
+
+    ok( !$timed_out, 'run completes with large input and output' );
+    is( $?, 0, 'all input lines echoed' ) if !$timed_out;
+}
+
+subtest 'input bytes are passed through' => sub {
+    my $bytes = encode( 'UTF-8', "caf\x{e9}\n" );
+    my $out   = run(
+        $^X, '-e',
+        'binmode STDIN; print unpack "H*", do { local $/; <STDIN> }',
+        { input => $bytes }
+    );
+
+    is( $out, unpack( 'H*', $bytes ), 'input written without re-encoding' );
+};
+
+subtest 'UTF-8 character input is encoded' => sub {
+    my $text = decode( 'UTF-8', "caf\x{c3}\x{a9}\n" );
+    my $want = unpack 'H*', encode( 'UTF-8', $text );
+    my $code = 'binmode STDIN; print unpack "H*", do { local $/; <STDIN> }';
+
+    is( run( $^X, '-e', $code, { encoding => 'UTF-8', input => $text } ),
+        $want, 'scalar input encoded' );
+    is( run( $^X, '-e', $code, { encoding => 'UTF-8', input => [$text] } ),
+        $want, 'array input encoded' );
 };
 
 subtest 'shared env after failed encode' => sub {
