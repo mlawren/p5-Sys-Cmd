@@ -14,3 +14,8 @@ MYMETA.yml
 pm_to_blib
 *.swp
 Sys-Cmd-*
+
+debian/.debhelper/
+debian/debhelper-build-stamp
+debian/files
+debian/libsys-cmd*

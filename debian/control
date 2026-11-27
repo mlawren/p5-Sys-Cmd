@@ -1,0 +1,35 @@
+Source: libsys-cmd-perl
+Maintainer: Mark Lawrence <mark@rekudos.net>
+Section: perl
+Priority: optional
+Build-Depends: debhelper-compat (= 13)
+Build-Depends-Indep: libencode-locale-perl <!nocheck>,
+                     libencode-perl <!nocheck>,
+                     libexporter-tidy-perl <!nocheck>,
+                     libextutils-makemaker-cpanfile-perl,
+                     libfile-which-perl <!nocheck>,
+                     liblog-any-perl <!nocheck>,
+                     libproc-fastspawn-perl <!nocheck>,
+                     libtest-simple-perl | libtest2-suite-perl,
+                     perl
+Standards-Version: 4.7.2
+Homepage: https://metacpan.org/release/Sys-Cmd
+Rules-Requires-Root: no
+
+Package: libsys-cmd-perl
+Architecture: all
+Depends: ${misc:Depends},
+         ${perl:Depends},
+         libencode-locale-perl,
+         libencode-perl,
+         libexporter-tidy-perl,
+         libfile-which-perl,
+         liblog-any-perl,
+         libproc-fastspawn-perl
+Description: Run a system command or spawn a process
+ Sys::Cmd lets you run a system command and capture its output, or spawn and
+ interact with a process through its stdin, stdout and stderr handles.
+ .
+ It provides something of a superset of Perl's builtin external process
+ functions ("system", "qx//", "fork"+"exec", and "open"):
+ .
