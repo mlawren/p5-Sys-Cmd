@@ -45,4 +45,31 @@ subtest 'spawnsub' => sub {
     ok( $again->wait_child, 'wait_child for no-argument call' );
 };
 
+subtest 'merge without env option' => sub {
+    my $template =
+      runsub( @info, { env => { SYS_CMD_TEMPLATE_ONLY => 'yes' } } );
+
+    my $out = $template->( 'extra', {} );
+    my $info;
+    $info = eval $out;
+    die $@ if $@;
+    is( $info->{argv}, ['extra'], 'call options are not command arguments' );
+    is( $info->{env}{SYS_CMD_TEMPLATE_ONLY},
+        'yes', 'template env kept when call options omit env' );
+
+    $out  = $template->('extra');
+    $info = eval $out;
+    die $@ if $@;
+    is( $info->{argv}, ['extra'], 'call without options works' );
+    is( $info->{env}{SYS_CMD_TEMPLATE_ONLY},
+        'yes', 'template env kept when call has no options' );
+
+    $out  = $template->( 'extra', { env => { SYS_CMD_CALL_ONLY => 'yes' } } );
+    $info = eval $out;
+    die $@ if $@;
+    is( $info->{env}{SYS_CMD_TEMPLATE_ONLY},
+        'yes', 'template env kept when call env given' );
+    is( $info->{env}{SYS_CMD_CALL_ONLY}, 'yes', 'call env added' );
+};
+
 done_testing();

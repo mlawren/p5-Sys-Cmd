@@ -196,12 +196,15 @@ sub _new_from {
 
 sub _merge_with {
     my $self = shift;
+    my @cmd  = grep { ref($_) ne 'HASH' } @_;
     my @opt  = grep { ref($_) eq 'HASH' } @_;
     _croak( __PACKAGE__ . ': only a single hashref allowed' ) if @opt > 1;
 
-    $opt[0]->{cmd} = [ @{ $self->cmd }, @_ ];
-    $opt[0]->{env} = { %{ $self->env // {} }, %{ $opt[0]->{env} } };
-    Sys::Cmd->new( { %$self, %{ $opt[0] } } );
+    my %opt = %{ $opt[0] // {} };
+    $opt{cmd} = [ @{ $self->cmd }, @cmd ];
+    $opt{env} = { %{ $self->env // {} }, %{ $opt{env} } }
+      if exists $opt{env};
+    Sys::Cmd->new( { %$self, %opt } );
 }
 
 sub _fastspawn {
