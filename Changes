@@ -11,6 +11,8 @@ v0.0.0 (yyyy-mm-dd)
           inital call.
         - Merge all template and call-time env values when using
           runsub/spawnsub (previously only one key from each was kept).
+        - Allow runsub/spawnsub calls with no env option, no options hashref,
+          and no hashref argument leaking into the command.
         - Treat an empty ARRAY input as no input.
         - Avoid corrupting a shared env hash when encoding fails.
         - Allow Sys::Cmd::Process to be loaded without Sys::Cmd.
