@@ -13,16 +13,16 @@ use IO::Handle      qw[];
 use Proc::FastSpawn qw[];
 use Sys::Cmd::Process;
 use Exporter::Tidy _map => {
-    run    => sub { _syscmd( undef, @_ )->_run },
-    spawn  => sub { _syscmd( undef, @_ )->_spawn },
-    syscmd => sub { _syscmd( undef, @_ ) },
+    run    => sub { Sys::Cmd->_new_from(@_)->_run },
+    spawn  => sub { Sys::Cmd->_new_from(@_)->_spawn },
+    syscmd => sub { Sys::Cmd->_new_from(@_) },
     runsub => sub {
-        my $cmd = _syscmd( undef, @_ );
-        sub { @_ ? _syscmd( $cmd, @_ )->_run : $cmd->_run }
+        my $cmd = Sys::Cmd->_new_from(@_);
+        sub { @_ ? $cmd->_merge_with(@_)->_run : $cmd->_run }
     },
     spawnsub => sub {
-        my $cmd = _syscmd( undef, @_ );
-        sub { @_ ? _syscmd( $cmd, @_ )->_spawn : $cmd->_spawn }
+        my $cmd = Sys::Cmd->_new_from(@_);
+        sub { @_ ? $cmd->_merge_with(@_)->_spawn : $cmd->_spawn }
     },
 };
 
@@ -170,32 +170,13 @@ sub _croak {
     Carp::croak(@_);
 }
 
-sub _syscmd {
-    my $template = shift;
-
-    my ( @cmd, $opts );
-    foreach my $arg (@_) {
-        if ( ref($arg) eq 'HASH' ) {
-            _croak( __PACKAGE__ . ': only a single hashref allowed' )
-              if $opts;
-            $opts = $arg;
-        }
-        else {
-            push( @cmd, $arg );
-        }
-    }
-    $opts //= {};
-
-    if ($template) {
-        $opts->{cmd} = [ @{ $template->cmd }, @cmd ];
-        if ( exists $opts->{env} ) {
-            my %env = ( %{ $template->env // {} }, %{ $opts->{env} } );
-            $opts->{env} = \%env;
-        }
-        return Sys::Cmd->new( { %$template, %$opts } );
-    }
+sub _new_from {
+    my $class = shift;
+    my @cmd   = grep { ref($_) ne 'HASH' } @_;
+    my @opt   = grep { ref($_) eq 'HASH' } @_;
 
     _croak('$cmd must be defined') unless @cmd && defined $cmd[0];
+    _croak( __PACKAGE__ . ': only a single hashref allowed' ) if @opt > 1;
 
     if ( 'CODE' ne ref( $cmd[0] ) ) {
         require File::Spec;
@@ -211,8 +192,18 @@ sub _syscmd {
 
         $cmd[0] = "$cmd[0]" if ref $cmd[0];    # Clear out Path::Tiny
     }
-    $opts->{cmd} = \@cmd;
-    Sys::Cmd->new($opts);
+    $opt[0]->{cmd} = \@cmd;
+    $class->new( $opt[0] );
+}
+
+sub _merge_with {
+    my $self = shift;
+    my @opt  = grep { ref($_) eq 'HASH' } @_;
+    _croak( __PACKAGE__ . ': only a single hashref allowed' ) if @opt > 1;
+
+    $opt[0]->{cmd} = [ @{ $self->cmd }, @_ ];
+    $opt[0]->{env} = { %{ $self->env // {} }, %{ $opt[0]->{env} } };
+    Sys::Cmd->new( { %$self, %{ $opt[0] } } );
 }
 
 sub _fastspawn {
