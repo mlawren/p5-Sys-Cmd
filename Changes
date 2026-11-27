@@ -4,6 +4,7 @@ v0.0.0 (yyyy-mm-dd)
         - Remove the "on_exit" feature
         - Remove the undocumented experimental "mock" option
         - Remove the broken legacy object/class run() and spawn() methods
+        - Remove the syscmd() function and the log_any option
 
     Bug Fixes:
         - Make spawnsub actually callable.

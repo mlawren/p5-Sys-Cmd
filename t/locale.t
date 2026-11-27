@@ -16,7 +16,7 @@ use warnings;
 use lib 't/lib';
 
 use Encode::Locale     qw[$ENCODING_LOCALE];
-use Sys::Cmd           qw[run syscmd];
+use Sys::Cmd           qw[run];
 use Sys::Cmd::TestUtil qw[info_cmd no_utf8];
 use Test2::V0;
 
@@ -26,7 +26,7 @@ SKIP: {
     skip 'C locale is UTF-8 on this system', 5 if !no_utf8();
 
     my @info = info_cmd();
-    my $cmd  = syscmd(@info);
+    my $cmd  = Sys::Cmd->new( cmd => [@info] );
     is( $cmd->encoding, $ENCODING_LOCALE, 'encoding from the C locale' );
 
     my ( $out, $err, $exit );
