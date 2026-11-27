@@ -45,6 +45,31 @@ subtest 'spawnsub' => sub {
     ok( $again->wait_child, 'wait_child for no-argument call' );
 };
 
+subtest 'spawnsub input' => sub {
+    my $template = spawnsub(
+        @info,
+        {
+            env   => { SYS_CMD_INPUT => 1 },
+            input => 'template input',
+        }
+    );
+
+    my $proc = $template->();
+    my $out  = join '', $proc->stdout->getlines;
+    my $info;
+    $info = eval $out;
+    die $@ if $@;
+    is( $info->{input}, 'template input', 'template input written' );
+    ok( $proc->wait_child, 'wait_child for template input' );
+
+    $proc = $template->( { input => 'call input' } );
+    $out  = join '', $proc->stdout->getlines;
+    $info = eval $out;
+    die $@ if $@;
+    is( $info->{input}, 'call input', 'call input overrides template input' );
+    ok( $proc->wait_child, 'wait_child for call input' );
+};
+
 subtest 'merge without env option' => sub {
     my $template =
       runsub( @info, { env => { SYS_CMD_TEMPLATE_ONLY => 'yes' } } );

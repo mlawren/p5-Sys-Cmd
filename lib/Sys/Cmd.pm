@@ -11,22 +11,31 @@ use IO::Handle      qw[];
 use Proc::FastSpawn qw[];
 use Sys::Cmd::Process;
 use Exporter::Tidy _map => {
-    run    => sub { Sys::Cmd->_new_from(@_)->_run },
-    spawn  => sub { Sys::Cmd->_new_from(@_)->_spawn },
-    syscmd => sub { Sys::Cmd->_new_from(@_) },
+    run   => sub { Sys::Cmd->_new_from(@_)->_run },
+    spawn => sub {
+        my $cmd  = Sys::Cmd->_new_from(@_);
+        my $proc = $cmd->_spawn;
+        $cmd->_write_input($proc);
+        return $proc;
+    },
     runsub => sub {
         my $cmd = Sys::Cmd->_new_from(@_);
         sub { @_ ? $cmd->_merge_with(@_)->_run : $cmd->_run }
     },
     spawnsub => sub {
         my $cmd = Sys::Cmd->_new_from(@_);
-        sub { @_ ? $cmd->_merge_with(@_)->_spawn : $cmd->_spawn }
+        sub {
+            my $this = @_ ? $cmd->_merge_with(@_) : $cmd;
+            my $proc = $this->_spawn;
+            $this->_write_input($proc);
+            return $proc;
+        }
     },
 };
 
 our $VERSION = 'v0.0.0';
 
-### START Class::Inline ### v0.0.1 Thu Jan 15 15:34:07 2026
+### START Class::Inline ### v0.0.1 Fri Nov 27 14:50:26 2026
 require Carp;
 our ( @_CLASS, $_FIELDS, %_NEW );
 
@@ -84,7 +93,7 @@ sub _NEW {
       if exists $_[0]{'env'};
     delete $_[0]{'env'} || Carp::confess( 'Sys::Cmd env: ' . $@ ) if $@;
     map { delete $_[1]->{$_} } '_coderef', 'cmd', 'dir', 'encoding', 'env',
-      'err', 'exit', 'input', 'log_any', 'out';
+      'err', 'exit', 'input', 'out';
 }
 
 sub __RO {
@@ -110,12 +119,11 @@ sub encoding {
       if $@;
     $_[0]{'encoding'};
 }
-sub env     { __RO() if @_ > 1; $_[0]{'env'}     // undef }
-sub err     { __RO() if @_ > 1; $_[0]{'err'}     // undef }
-sub exit    { __RO() if @_ > 1; $_[0]{'exit'}    // undef }
-sub input   { __RO() if @_ > 1; $_[0]{'input'}   // undef }
-sub log_any { __RO() if @_ > 1; $_[0]{'log_any'} // undef }
-sub out     { __RO() if @_ > 1; $_[0]{'out'}     // undef }
+sub env   { __RO() if @_ > 1; $_[0]{'env'}   // undef }
+sub err   { __RO() if @_ > 1; $_[0]{'err'}   // undef }
+sub exit  { __RO() if @_ > 1; $_[0]{'exit'}  // undef }
+sub input { __RO() if @_ > 1; $_[0]{'input'} // undef }
+sub out   { __RO() if @_ > 1; $_[0]{'out'}   // undef }
 @_CLASS = grep 1,    ### END Class::Inline ###
   {
     cmd => {
@@ -155,11 +163,10 @@ sub out     { __RO() if @_ > 1; $_[0]{'out'}     // undef }
             $_[0];
         },
     },
-    input   => {},
-    log_any => {},
-    out     => {},
-    err     => {},
-    exit    => {},
+    input => {},
+    out   => {},
+    err   => {},
+    exit  => {},
   };
 
 sub _croak {
@@ -411,22 +418,24 @@ sub _spawn {
 
     $proc->stdin->autoflush(1);
 
-    # some input was provided
-    if ( defined( my $input = $self->input ) ) {
-        local $SIG{PIPE} =
-          sub { warn "Broken pipe when writing to:" . $proc->cmdline };
+    $proc;
+}
 
-        if ( 'ARRAY' eq ref $input ) {
-            $proc->stdin->print(@$input) if @$input;
-        }
-        elsif ( length $input ) {
-            $proc->stdin->print($input);
-        }
+sub _write_input {
+    my ( $self, $proc ) = @_;
+    return unless defined( my $input = $self->input );
 
-        $proc->stdin->close;
+    local $SIG{PIPE} =
+      sub { warn "Broken pipe when writing to:" . $proc->cmdline };
+
+    if ( 'ARRAY' eq ref $input ) {
+        $proc->stdin->print(@$input) if @$input;
+    }
+    elsif ( length $input ) {
+        $proc->stdin->print($input);
     }
 
-    $proc;
+    $proc->stdin->close;
 }
 
 sub _run {
@@ -434,27 +443,68 @@ sub _run {
     my $proc   = $self->_spawn;
     my $stderr = $proc->stderr;
     my $stdout = $proc->stdout;
+    my $stdin  = $proc->stdin;
 
     # Select idea borrowed from System::Command
     require IO::Select;
-    my $select = IO::Select->new( $stdout, $stderr );
+    my $read  = IO::Select->new( $stdout, $stderr );
+    my $write = IO::Select->new;
+    my ( $bytes, $offset ) = ( '', 0 );
+
+    if ( defined( my $input = $self->input ) ) {
+        my @parts = 'ARRAY' eq ref $input ? @$input : ($input);
+        my $enc   = $self->encoding;
+        $bytes = join '', map {
+                utf8::is_utf8($_)
+              ? encode( $enc, $_, Encode::FB_CROAK | Encode::LEAVE_SRC )
+              : $_
+        } @parts;
+        if ( length $bytes ) {
+            binmode( $stdin, ':raw' ) or warn "binmode stdin: $!";
+            $write->add($stdin);
+        }
+        else {
+            $stdin->close;
+        }
+    }
+
     my @err;
     my @out;
+    local $SIG{PIPE} =
+      sub { warn "Broken pipe when writing to:" . $proc->cmdline };
 
-    while ( my @ready = $select->can_read ) {
-        for my $fh (@ready) {
+    while ( $read->count || $write->count ) {
+        my ( $ready_read, $ready_write ) =
+          IO::Select->select( $read, $write, undef );
+
+        for my $fh (@$ready_write) {
+            my $written = syswrite( $fh, $bytes, 4096, $offset );
+            if ( !defined $written || !$written ) {
+                warn "syswrite: $!" if !defined $written;
+                $write->remove($fh);
+                $fh->close;
+                next;
+            }
+            $offset += $written;
+            if ( $offset >= length $bytes ) {
+                $write->remove($fh);
+                $fh->close;
+            }
+        }
+
+        for my $fh (@$ready_read) {
             my $dest = $fh == $stdout ? \@out : \@err;
             if ( defined( my $line = <$fh> ) ) {
                 push @$dest, $line;
             }
             else {
-                $select->remove($fh);
+                $read->remove($fh);
                 $fh->close;
             }
         }
     }
 
-    $proc->stdin->close;
+    $stdin->close;
     my $ok = $proc->wait_child;
 
     if ( my $ref = $self->exit ) {
@@ -679,18 +729,6 @@ When repeatedly calling a command, possibly with only slightly
 different arguments or environments, a kind of "templating" mechanism
 can be useful, to avoid repeating full configuration values and wearing
 a path lookup penalty each call.
-
-=begin comment
-
-=item syscmd( @cmd, [\%opt] ) -> Sys::Cmd
-
-Return a B<Sys::Cmd> object representing a I<future> command (or
-coderef) to be executed in some way. You can then call multiple
-C<run()> or C<spawn()> I<methods> on the object for the actual work.
-The methods work the same way in terms of input, output, and return
-values as the exported package functions below.
-
-=end comment
 
 =over
 

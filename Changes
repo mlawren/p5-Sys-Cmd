@@ -4,6 +4,7 @@ v0.0.0 (yyyy-mm-dd)
         - Remove the "on_exit" feature
         - Remove the undocumented experimental "mock" option
         - Remove the broken legacy object/class run() and spawn() methods
+        - Remove the syscmd() function and the log_any option
 
     Bug Fixes:
         - Make spawnsub actually callable.
@@ -19,6 +20,8 @@ v0.0.0 (yyyy-mm-dd)
         - Report cwd save/restore failures instead of leaving the process
           in the wrong directory.
         - Avoid an uninitialized warning for invalid _ret() values.
+        - Write run() input from the select loop to avoid deadlocks with
+          commands that produce output while reading input.
 
     New Features:
         - None.

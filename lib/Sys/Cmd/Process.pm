@@ -8,7 +8,7 @@ require Sys::Cmd;    # provides _croak
 
 our $VERSION = 'v0.0.0';
 
-### START Class::Inline ### v0.0.1 Thu Jan 15 15:34:08 2026
+### START Class::Inline ### v0.0.1 Fri Nov 27 14:50:27 2026
 require Carp;
 our ( @_CLASS, $_FIELDS, %_NEW );
 
