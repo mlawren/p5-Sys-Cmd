@@ -2,8 +2,6 @@ package Sys::Cmd;
 use v5.18;
 
 use warnings;
-no warnings "experimental::lexical_subs";
-use feature 'lexical_subs';
 
 use Carp            qw[];
 use Cwd             qw[getcwd];
