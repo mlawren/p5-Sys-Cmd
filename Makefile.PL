@@ -8,7 +8,7 @@ WriteMakefile(
     MIN_PERL_VERSION => 5.018,
     ABSTRACT_FROM    => 'lib/Sys/Cmd.pm',
     AUTHOR           => 'Mark Lawrence <mark@rekudos.net>',
-    VERSION_FROM     => 'lib/Sys/Cmd.pm',
+    VERSION          => 'v0.986.4',
     LICENSE          => 'gpl_3',
     test             => { RECURSIVE_TEST_FILES => 1, },
     META_MERGE       => {

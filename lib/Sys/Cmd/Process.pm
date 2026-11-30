@@ -7,7 +7,7 @@ use Log::Any qw[$log];
 
 require Sys::Cmd;    # provides _croak
 
-our $VERSION = 'v0.0.0';
+our $VERSION = 'v0.986.4';
 
 ### START Class::Inline ### v0.0.1 Fri Nov 27 14:50:27 2026
 require Carp;
@@ -315,7 +315,7 @@ Sys::Cmd::Process - process interaction object for Sys::Cmd
 
 =head1 VERSION
 
-v0.0.0 (yyyy-mm-dd)
+v0.986.4 (yyyy-mm-dd)
 
 =head1 SYNOPSIS
 

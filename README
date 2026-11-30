@@ -2,7 +2,7 @@ NAME
     Sys::Cmd - Run a system command or spawn a process
 
 VERSION
-    v0.0.0 (yyyy-mm-dd)
+    v0.986.4 (yyyy-mm-dd)
 
 SYNOPSIS
         use Sys::Cmd qw/run runsub spawn/;
