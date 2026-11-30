@@ -224,17 +224,14 @@ sub wait_child {
         local $?;
         local $!;
 
-        my $pid = waitpid $self->pid, 0;
-        $ret = $?;
+        my $reaped = waitpid $pid, 0;
 
-        if ( $pid != $self->pid ) {
-            warn
-              sprintf( 'Could not reap child process %d (waitpid returned: %d)',
-                $self->pid, $pid );
-            $ret = 0;
+        if ( $reaped != $pid ) {
+            warn sprintf(
+                'Could not reap child process %d (waitpid returned: %d): %s',
+                $pid, $reaped, $! );
         }
-
-        if ( $ret == -1 ) {
+        elsif ( $? == -1 ) {
 
             # So waitpid returned a PID but then sets $? to this
             # strange value? (Strange in that tests randomly show it to
@@ -251,10 +248,11 @@ sub wait_child {
             # dodgy is going on.
             warn __PACKAGE__
               . ' received invalid child exit status for pid '
-              . $self->pid
-              . ' Setting to 0';
-            $ret = 0;
-
+              . $pid
+              . ' Treating as a failed wait';
+        }
+        else {
+            $ret = $?;
         }
     }
 
@@ -391,7 +389,8 @@ Close the remaining open filehandles to the child process.
 
 Wait for the child process to finish using
 L<waitpid|http://perldoc.perl.org/functions/waitpid.html> and collect
-the exit status. Returns true if the child terminated normally.
+the exit status. Returns true if the child terminated normally, and
+false if it could not be reaped or terminated abnormally.
 
 =back
 

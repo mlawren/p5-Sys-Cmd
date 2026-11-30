@@ -5,8 +5,10 @@ v0.0.0 (yyyy-mm-dd)
         - Remove the undocumented experimental "mock" option
         - Remove the broken legacy object/class run() and spawn() methods
         - Remove the syscmd() function and the log_any option
+        - wait_child() no longer succeeds on a bad waitpid() response
 
     Bug Fixes:
+        - Report failed or mismatched waitpid() correctly
         - Make spawnsub actually callable.
         - Make subsequent calls to wait_child() return the same as the
           inital call.
