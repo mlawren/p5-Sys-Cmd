@@ -102,6 +102,11 @@ DESCRIPTION
         relative command path might not be valid if the current
         directory changes.
 
+        The current process changes directory while the child is
+        spawned, then the old directory is restored. Other threads and
+        signal handlers in the parent can observe the temporary change.
+        If it cannot be restored, spawn() and run() die.
+
     encoding -> $Encode::Locale::ENCODING_LOCALE
         A string value identifying the encoding that applies to
         input/output file-handles, command arguments, and environment
@@ -111,6 +116,10 @@ DESCRIPTION
         A hashref containing key/values to be added to the current
         environment at run-time. If a key has an undefined value then
         the key is removed from the environment altogether.
+
+        %ENV in the parent process is replaced with a modified copy
+        while the child is spawned, then restored. Other threads and
+        signal handlers in the parent can observe the temporary values.
 
     input -> undef
         A scalar (string), or ARRAY reference, which is fed to the

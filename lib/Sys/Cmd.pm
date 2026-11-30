@@ -655,6 +655,11 @@ functions.
 The working directory the command will be run in. Note that a relative
 command path might not be valid if the current directory changes.
 
+The current process changes directory while the child is spawned, then
+the old directory is restored. Other threads and signal handlers in the
+parent can observe the temporary change. If it cannot be restored,
+C<spawn()> and C<run()> die.
+
 =item encoding -> $Encode::Locale::ENCODING_LOCALE
 
 A string value identifying the encoding that applies to input/output
@@ -666,6 +671,10 @@ to the 'locale' alias from L<Encode::Locale>.
 A hashref containing key/values to be added to the current environment
 at run-time. If a key has an undefined value then the key is removed
 from the environment altogether.
+
+C<%ENV> in the parent process is replaced with a modified copy while
+the child is spawned, then restored. Other threads and signal handlers
+in the parent can observe the temporary values.
 
 =item input -> undef
 

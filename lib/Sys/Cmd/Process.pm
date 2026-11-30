@@ -380,6 +380,25 @@ call getline() etc methods on it.
 
 =back
 
+The C<status()> attribute holds a description of the process state.
+B<Sys::Cmd::Process> sets it to a string starting with one of the
+following:
+
+=over
+
+=item * Started - set at creation time
+
+=item * Terminated - normal process exit
+
+=item * Non-zero exit - unusual process exit
+
+=item * Killed - termination via signal
+
+=back
+
+This attribute can also be set at run time by the caller if desired,
+but note that C<wait_child()> overwrites it.
+
 When no more interaction with the process is required, the following
 methods are used for cleanup:
 
@@ -416,27 +435,15 @@ The command's exit value.
 
 The signal number (if any) that terminated the command.
 
-=item status() -> $str
-
-A description of the process state. B<Sys::Cmd::Process> sets it to a
-string starting with one of the following:
-
-=over
-
-=item * Started - set at creation time
-
-=item * Terminated - normal process exit
-
-=item * Non-zero exit - unusual process exit
-
-=item * Killed - termination via signal
-
 =back
 
-This attribute can be set at run time by the caller if desired, but
-note that C<wait_child()> overwrites it.
+=head2 Logging
 
-=back
+Event messages are emitted through L<Log::Any>. C<Started> and
+C<Terminated> are logged at C<info> level. C<Non-zero exit> and
+C<Killed> are logged at C<warning> level. The status string is the log
+message and structured context (C<cmd>, C<pid>, and C<exit>, C<signal>
+or C<core> where relevant) are attached as well.
 
 =head1 AUTHOR
 
