@@ -9,6 +9,7 @@ v0.0.0 (yyyy-mm-dd)
 
     Bug Fixes:
         - Report failed or mismatched waitpid() correctly
+        - Retry waitpid() when interrupted by a signal.
         - Make spawnsub actually callable.
         - Make subsequent calls to wait_child() return the same as the
           inital call.

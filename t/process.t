@@ -207,6 +207,41 @@ PERL
     like( $out, qr/waitpid returned: 42/, 'mismatched waitpid warns' );
 };
 
+subtest 'waitpid interrupted by a signal' => sub {
+    my $program = <<'PERL';
+use Errno ();
+BEGIN {
+    package Sys::Cmd::Process;
+    use subs 'waitpid';
+    our $calls = 0;
+    *waitpid = sub {
+        if ( $calls++ == 0 ) {
+            $! = Errno::EINTR;
+            return -1;
+        }
+        $? = 0;
+        return $_[0];
+    };
+}
+use Sys::Cmd::TestUtil qw[fake_process];
+my @warnings;
+$SIG{__WARN__} = sub { push @warnings, $_[0] };
+my $proc = fake_process( pid => 7 );
+my $ok   = $proc->wait_child;
+print 'result=', join( '|', $ok ? 1 : 0, $proc->exit,
+    $Sys::Cmd::Process::calls, scalar @warnings ), "\n";
+PERL
+
+    open my $fh, '-|', $^X,
+      '-I' . File::Spec->catdir( project_root(), 'lib' ),
+      '-I' . File::Spec->catdir( project_root(), 't', 'lib' ), '-e', $program
+      or die "open: $!";
+    my $out = do { local $/; <$fh> };
+    close $fh;
+
+    is( $out, "result=1|0|2|0\n", 'EINTR wait is retried and succeeds' );
+};
+
 subtest 'close' => sub {
     my $stderr = File::Temp->new;
     print {$stderr} "uncollected\n";

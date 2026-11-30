@@ -2,6 +2,7 @@ package Sys::Cmd::Process;
 use v5.18;
 use warnings;
 use Carp     qw[];
+use Errno    qw[EINTR];
 use Log::Any qw[$log];
 
 require Sys::Cmd;    # provides _croak
@@ -224,7 +225,10 @@ sub wait_child {
         local $?;
         local $!;
 
-        my $reaped = waitpid $pid, 0;
+        my $reaped;
+        do {
+            $reaped = waitpid $pid, 0;
+        } while ( $reaped == -1 && $! == EINTR );
 
         if ( $reaped != $pid ) {
             warn sprintf(
@@ -390,7 +394,8 @@ Close the remaining open filehandles to the child process.
 Wait for the child process to finish using
 L<waitpid|http://perldoc.perl.org/functions/waitpid.html> and collect
 the exit status. Returns true if the child terminated normally, and
-false if it could not be reaped or terminated abnormally.
+false if it could not be reaped or terminated abnormally. Waits
+interrupted by a signal are retried.
 
 =back
 
