@@ -1,7 +1,11 @@
 #!/usr/bin/make -f
 
 # Don't let the builder's environment leak into the build
-unexport PERL5LIB PERL5OPT PERL_MM_OPT PERL_MB_OPT PERL_LOCAL_LIB_ROOT
+unexport PERL5LIB PERL5OPT PERL_MM_OPT PERL_MB_OPT PERL_LOCAL_LIB_ROOT PERL_CPANM_OPT
 
 %:
 	dh $@
+
+override_dh_auto_configure:
+	perl debian/check-version
+	dh_auto_configure

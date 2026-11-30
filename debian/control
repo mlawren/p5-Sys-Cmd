@@ -2,7 +2,8 @@ Source: libsys-cmd-perl
 Maintainer: Mark Lawrence <mark@rekudos.net>
 Section: perl
 Priority: optional
-Build-Depends: debhelper-compat (= 13)
+Build-Depends: debhelper-compat (= 13),
+               dpkg-dev
 Build-Depends-Indep: libencode-locale-perl <!nocheck>,
                      libencode-perl <!nocheck>,
                      libexporter-tidy-perl <!nocheck>,
