@@ -8,6 +8,7 @@ v0.0.0 (yyyy-mm-dd)
         - wait_child() no longer succeeds on a bad waitpid() response
 
     Bug Fixes:
+        - Fix broken test for open failure
         - Report failed or mismatched waitpid() correctly
         - Retry waitpid() when interrupted by a signal.
         - Make spawnsub actually callable.

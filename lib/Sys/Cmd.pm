@@ -247,9 +247,9 @@ sub _fastspawn {
       $stdin,    $stdout,    $stderr;
 
     # Re-open 0,1,2 by duping the child pipe ends
-    open $fd0, '<&', fileno($child_in)  || die "open: $!";
-    open $fd1, '>&', fileno($child_out) || die "open: $!";
-    open $fd2, '>&', fileno($child_err) || die "open: $!";
+    open( $fd0, '<&', fileno($child_in) )  || die "open: $!";
+    open( $fd1, '>&', fileno($child_out) ) || die "open: $!";
+    open( $fd2, '>&', fileno($child_err) ) || die "open: $!";
 
     # Convert command line
     my $enc = $self->encoding;
@@ -271,9 +271,9 @@ sub _fastspawn {
     my $err = $@;
 
     # Restore our local 0,1,2 to the originals
-    open $fd0, '<&', fileno($old_fd0) || die "open: $!";
-    open $fd1, '>&', fileno($old_fd1) || die "open: $!";
-    open $fd2, '>&', fileno($old_fd2) || die "open: $!";
+    open( $fd0, '<&', fileno($old_fd0) ) || die "open: $!";
+    open( $fd1, '>&', fileno($old_fd1) ) || die "open: $!";
+    open( $fd2, '>&', fileno($old_fd2) ) || die "open: $!";
 
     # Parent doesn't need to see the child or backup descriptors anymore
     close($_) || die "close: $!"
