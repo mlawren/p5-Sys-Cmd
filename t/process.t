@@ -165,7 +165,7 @@ subtest 'wait_child without a child' => sub {
 
 subtest 'unreapable child' => sub {
   SKIP: {
-        skip 'waitpid semantics differ on Win32', 1 if MSWin32;
+        skip 'waitpid semantics differ on Win32', 5 if MSWin32;
 
         my $proc = fake_process( pid => 999_999_999 );
         like(
@@ -173,8 +173,73 @@ subtest 'unreapable child' => sub {
             qr/Could not reap child process/,
             'waitpid mismatch warns'
         );
-        is( $proc->exit, 0, 'unreapable child defaults to success' );
+        ok( !$proc->wait_child, 'unreapable child returns false' );
+        is( $proc->exit,   -1,  'unreapable child has failure exit' );
+        is( $proc->signal, 127, 'unreapable child has failure signal' );
+        like( $proc->status, qr/Killed/, 'unreapable child status' );
     }
+};
+
+subtest 'waitpid returns a different pid' => sub {
+    my $program = <<'PERL';
+BEGIN {
+    package Sys::Cmd::Process;
+    use subs 'waitpid';
+    *waitpid = sub { return 42 };
+}
+use Sys::Cmd::TestUtil qw[fake_process];
+my @warnings;
+$SIG{__WARN__} = sub { push @warnings, $_[0] };
+my $proc = fake_process( pid => 7 );
+my $ok   = $proc->wait_child;
+print 'result=', join( '|', $ok ? 1 : 0, $proc->exit, $proc->signal ), "\n";
+print "warning=$warnings[0]";
+PERL
+
+    open my $fh, '-|', $^X,
+      '-I' . File::Spec->catdir( project_root(), 'lib' ),
+      '-I' . File::Spec->catdir( project_root(), 't', 'lib' ), '-e', $program
+      or die "open: $!";
+    my $out = do { local $/; <$fh> };
+    close $fh;
+
+    like( $out, qr/^result=0\|-1\|127$/m, 'mismatched waitpid returns false' );
+    like( $out, qr/waitpid returned: 42/, 'mismatched waitpid warns' );
+};
+
+subtest 'waitpid interrupted by a signal' => sub {
+    my $program = <<'PERL';
+use Errno ();
+BEGIN {
+    package Sys::Cmd::Process;
+    use subs 'waitpid';
+    our $calls = 0;
+    *waitpid = sub {
+        if ( $calls++ == 0 ) {
+            $! = Errno::EINTR;
+            return -1;
+        }
+        $? = 0;
+        return $_[0];
+    };
+}
+use Sys::Cmd::TestUtil qw[fake_process];
+my @warnings;
+$SIG{__WARN__} = sub { push @warnings, $_[0] };
+my $proc = fake_process( pid => 7 );
+my $ok   = $proc->wait_child;
+print 'result=', join( '|', $ok ? 1 : 0, $proc->exit,
+    $Sys::Cmd::Process::calls, scalar @warnings ), "\n";
+PERL
+
+    open my $fh, '-|', $^X,
+      '-I' . File::Spec->catdir( project_root(), 'lib' ),
+      '-I' . File::Spec->catdir( project_root(), 't', 'lib' ), '-e', $program
+      or die "open: $!";
+    my $out = do { local $/; <$fh> };
+    close $fh;
+
+    is( $out, "result=1|0|2|0\n", 'EINTR wait is retried and succeeds' );
 };
 
 subtest 'close' => sub {

@@ -33,7 +33,7 @@ use Exporter::Tidy _map => {
     },
 };
 
-our $VERSION = 'v0.0.0';
+our $VERSION = 'v0.986.4';
 
 ### START Class::Inline ### v0.0.1 Fri Nov 27 14:50:26 2026
 require Carp;
@@ -247,9 +247,9 @@ sub _fastspawn {
       $stdin,    $stdout,    $stderr;
 
     # Re-open 0,1,2 by duping the child pipe ends
-    open $fd0, '<&', fileno($child_in)  || die "open: $!";
-    open $fd1, '>&', fileno($child_out) || die "open: $!";
-    open $fd2, '>&', fileno($child_err) || die "open: $!";
+    open( $fd0, '<&', fileno($child_in) )  || die "open: $!";
+    open( $fd1, '>&', fileno($child_out) ) || die "open: $!";
+    open( $fd2, '>&', fileno($child_err) ) || die "open: $!";
 
     # Convert command line
     my $enc = $self->encoding;
@@ -271,9 +271,9 @@ sub _fastspawn {
     my $err = $@;
 
     # Restore our local 0,1,2 to the originals
-    open $fd0, '<&', fileno($old_fd0) || die "open: $!";
-    open $fd1, '>&', fileno($old_fd1) || die "open: $!";
-    open $fd2, '>&', fileno($old_fd2) || die "open: $!";
+    open( $fd0, '<&', fileno($old_fd0) ) || die "open: $!";
+    open( $fd1, '>&', fileno($old_fd1) ) || die "open: $!";
+    open( $fd2, '>&', fileno($old_fd2) ) || die "open: $!";
 
     # Parent doesn't need to see the child or backup descriptors anymore
     close($_) || die "close: $!"
@@ -541,24 +541,15 @@ Sys::Cmd - Run a system command or spawn a process
 
 =head1 VERSION
 
-v0.0.0 (yyyy-mm-dd)
+v0.986.4 (2026-12-04)
 
 =head1 SYNOPSIS
 
     use Sys::Cmd qw/run runsub spawn/;
 
-Catch a command's standard output, warning on anything sent to stderr,
-raise an exception on abnormal exit:
-
+    # One-shot
     my $output = run( 'ls', '--long' );
-
-Commands can be fed input from Perl and return separate lines in in
-array context:
-
     my @XYZ = run( 'cat', '-n', { input => "X\nY\nZ\n", } );
-
-Put outputs and exit value directly into scalars, in which case no
-warnings or exceptions are triggered:
 
     my ($out, $err, $exit);
     run( 'ls', 'FILE_NOT_FOUND', {
@@ -567,9 +558,7 @@ warnings or exceptions are triggered:
         exit => \$exit,
     });
 
-A type of templating exists for multiple calls to the same command with
-pre-defined defaults:
-
+    # Repeatable
     my $ls = runsub( 'ls',        # Returns a subref
         {
             dir => '/tmp',
@@ -579,8 +568,7 @@ pre-defined defaults:
     $ls->('--long')                 &&  print $out;
     $ls->({ dir => '/elsewhere'})   &&  print $out;
 
-Use C<spawn> for asynchronous interaction:
-
+    # File-handles
     my $proc = spawn( @cmd );
     printf "pid %d\n", $proc->pid;
 
@@ -595,30 +583,37 @@ Use C<spawn> for asynchronous interaction:
 
 B<Sys::Cmd> lets you run a system command and capture its output, or
 spawn and interact with a process through its C<stdin>, C<stdout> and
-C<stderr> handles.
+C<stderr> handles. It offers a kind of templating for multiple calls to
+the same command with pre-defined defaults.
 
-It provides something of a superset of Perl's builtin external process
-functions ("system", "qx//", "fork"+"exec", and "open"):
+Neither Perl's builtin external process functions or the plethora of
+modules on CPAN fit my desire for:
 
 =over
 
-=item * Command lookups using L<File::Which> (run, spawn)
+=item * Efficient process spawning
 
-=item * Efficient process spawning with L<Proc::FastSpawn> (run, spawn)
+=item * Warn on error output
 
-=item * Warn on error output (run)
+=item * Exception on failure
 
-=item * Raise exception on failure (run)
-
-=item * Capture output, error and exit separately (run, spawn)
+=item * Capture output, error and exit separately
 
 =item * Sensible exit and signal values
 
-=item * Asynchronous interaction through file handles (spawn)
+=item * File handle access
 
-=item * Template functions for repeated calls (runsub, spawnsub)
+=item * Automatic locale-aware handle encoding
+
+=item * Template functions for repeated calls
 
 =back
+
+So this implementation aims for a small dependency footprint and
+predictable behaviour. Command lookup is via L<File::Which>. Fast
+spawning is via L<Proc::FastSpawn>.  It deliberately does not (yet)
+manage C<SIGCHLD>, provide timeouts or process groups, or integrate
+with an event loop.
 
 =head2 Command Path
 
@@ -655,6 +650,11 @@ functions.
 The working directory the command will be run in. Note that a relative
 command path might not be valid if the current directory changes.
 
+The current process changes directory while the child is spawned, then
+the old directory is restored. Other threads and signal handlers in the
+parent can observe the temporary change. If it cannot be restored,
+C<spawn()> and C<run()> die.
+
 =item encoding -> $Encode::Locale::ENCODING_LOCALE
 
 A string value identifying the encoding that applies to input/output
@@ -666,6 +666,10 @@ to the 'locale' alias from L<Encode::Locale>.
 A hashref containing key/values to be added to the current environment
 at run-time. If a key has an undefined value then the key is removed
 from the environment altogether.
+
+C<%ENV> in the parent process is replaced with a modified copy while
+the child is spawned, then restored. Other threads and signal handlers
+in the parent can observe the temporary values.
 
 =item input -> undef
 
@@ -681,7 +685,9 @@ SIGPIPE when trying to write to it, for which B<Sys::Cmd> will warn.
 
 =head1 FUNCTIONS
 
-The following functions are exportable from B<Sys::Cmd>:
+The following are exportable from B<Sys::Cmd>:
+
+=head2 One-Shot Functions
 
 =over 4
 
@@ -690,7 +696,7 @@ The following functions are exportable from B<Sys::Cmd>:
 Executes C<@cmd> and waits for the process to exit. Raises an exception
 in the event of non-zero exit value, otherwise warns for any errors
 received. In array context returns a list of lines instead of a scalar
-string. Accepts the following additional configuration keys:
+string. C<%opt> accepts the following additional configuration keys:
 
 =over
 
@@ -778,13 +784,100 @@ When called, additional arguments and options are I<merged>.
 
 =head1 ALTERNATIVES
 
-L<AnyEvent::Run>, L<AnyEvent::Util>, L<Argv>, L<Capture::Tiny>,
-L<Child>, L<Command::Run>, L<Forks::Super>, L<IO::Pipe>,
-L<IPC::Capture>, L<IPC::Cmd>, L<IPC::Command::Multiplex>, L<IPC::Exe>,
-L<IPC::Open3>, L<IPC::Open3::Simple>, L<IPC::Run>, L<IPC::Run3>,
-L<IPC::RunSession::Simple>, L<IPC::ShellCmd>, L<IPC::System::Simple>,
-L<POE::Pipe::TwoWay>, L<Proc::Background>, L<Proc::Fork>,
-L<Proc::FastSpawn>, L<Spawn::Safe>, L<System::Command>
+=head2 Lower-level primitives
+
+=over
+
+=item Perl builtins (C<system>, C<qx//>, C<fork>+C<exec>, piped C<open>)
+
+Enough for one-off commands. No separate stderr capture or default
+error policy.
+
+=item L<IPC::Open3>
+
+Low-level stdin/stdout/stderr handles. You have to do your own exit
+handling.
+
+=item L<Proc::FastSpawn>, L<Proc::Fork>, L<IPC::Exe>
+
+Spawning primitives. B<Sys::Cmd> builds on L<Proc::FastSpawn> rather
+than competing with it.
+
+=back
+
+=head2 Similar scope
+
+=over
+
+=item L<System::Command>
+
+Closest match to B<Sys::Cmd> as it is the ancestor after all. Similar
+process object and C<cwd>/C<env>/C<input> options, but uses fork+exec
+internally and the multi-thousand-line L<IPC::Run> on Windows.
+
+It does process groups and tracing, and keeps reaping safe when handles
+outlive the object. Has no one-shot output collection or template
+feature.
+
+=back
+
+=head2 One-shot capture
+
+=over
+
+=item L<IPC::Run3>, L<IPC::Cmd>
+
+Capture stdin/stdout/stderr for a command that runs to completion.
+L<IPC::Run3> spools through files to avoid blocking; it leaves C<$?> to
+the caller. No interactive process handles.
+
+=item L<Capture::Tiny>
+
+Captures stdout/stderr around an arbitrary Perl block, including XS and
+child processes. Not a process manager: no input, no interactive
+handles.
+
+=item L<IPC::System::Simple>
+
+A safer C<system>/backticks replacement with good diagnostics. No
+interactive handles and no separate stderr capture in C<capture()>.
+
+=back
+
+=head2 Richer process control
+
+=over
+
+=item L<IPC::Run>
+
+Pumping, timeouts, pseudo-terminals and pipelines. Much larger API and
+dependency surface.
+
+=back
+
+=head2 Different scope
+
+=over
+
+=item Event-loop modules
+
+L<AnyEvent::Run>, L<AnyEvent::Util>, L<POE::Pipe::TwoWay> and other
+event-loop process helpers integrate spawning with an event loop.
+B<Sys::Cmd> is blocking.
+
+=item Supervision and background processes
+
+L<Child>, L<Proc::Background> and L<Forks::Super> manage process
+lifecycles, pools or background jobs rather than direct command I/O.
+
+=item Narrower helpers
+
+L<Argv>, L<Command::Run>, L<IO::Pipe>, L<IPC::Capture>,
+L<IPC::Command::Multiplex>, L<IPC::Open3::Simple>,
+L<IPC::RunSession::Simple>, L<IPC::ShellCmd> and L<Spawn::Safe> cover
+specific corners of the same space.
+
+=back
 
 =head1 SUPPORT
 
@@ -807,7 +900,7 @@ L<Git::Repository::Command> by Philippe Bruhat (BooK).
 
 =head1 COPYRIGHT AND LICENSE
 
-Copyright 2011-2025 Mark Lawrence <mark@rekudos.net>
+Copyright 2011-2026 Mark Lawrence <mark@rekudos.net>
 
 This program is free software; you can redistribute it and/or modify it
 under the terms of the GNU General Public License as published by the

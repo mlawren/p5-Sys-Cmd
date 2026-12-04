@@ -1,12 +1,16 @@
-v0.0.0 (yyyy-mm-dd)
+v0.986.4 (2026-12-04) TRIAL RELEASE
 
     API / Behaviour Changes:
         - Remove the "on_exit" feature
         - Remove the undocumented experimental "mock" option
         - Remove the broken legacy object/class run() and spawn() methods
         - Remove the syscmd() function and the log_any option
+        - wait_child() no longer succeeds on a bad waitpid() response
 
     Bug Fixes:
+        - Fix broken test for open failure
+        - Report failed or mismatched waitpid() correctly
+        - Retry waitpid() when interrupted by a signal.
         - Make spawnsub actually callable.
         - Make subsequent calls to wait_child() return the same as the
           inital call.
@@ -23,9 +27,6 @@ v0.0.0 (yyyy-mm-dd)
         - Write run() input from the select loop to avoid deadlocks with
           commands that produce output while reading input.
 
-    New Features:
-        - None.
-
     Improvements:
         - New tests for runsub and spawnsub.
         - Split the test suite into focused files with shared helpers,
@@ -35,6 +36,7 @@ v0.0.0 (yyyy-mm-dd)
         - Add an author-only coverage threshold check.
         - Log normal start and stop events with Log::Any (abnormal
           events were already logged).
+        - Documentation overhaul.
 
     Packaging/Dependencies:
         - Declare runtime Cwd, File::Spec and IO::Select dependencies.
