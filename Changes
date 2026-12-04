@@ -10,6 +10,7 @@ v0.986.5 (yyyy-mm-dd)
         - None.
 
     Improvements:
+        - Detect encoding failures earlier
         - Only warn on failure to close child fd in parent
 
     Packaging/Dependencies:

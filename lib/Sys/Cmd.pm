@@ -217,6 +217,12 @@ sub _merge_with {
 sub _fastspawn {
     my $self = shift;
 
+    # Convert command line
+    my $enc = $self->encoding;
+    my @cmd =
+      map { encode( $enc => $_, Encode::FB_CROAK | Encode::LEAVE_SRC ) }
+      @{ $self->cmd };
+
     # Backup the original 0,1,2 file descriptors
     open my $old_fd0, '<&', 0;
     open my $old_fd1, '>&', 1;
@@ -250,12 +256,6 @@ sub _fastspawn {
     open( $fd0, '<&', fileno($child_in) )  || die "open: $!";
     open( $fd1, '>&', fileno($child_out) ) || die "open: $!";
     open( $fd2, '>&', fileno($child_err) ) || die "open: $!";
-
-    # Convert command line
-    my $enc = $self->encoding;
-    my @cmd =
-      map { encode( $enc => $_, Encode::FB_CROAK | Encode::LEAVE_SRC ) }
-      @{ $self->cmd };
 
     # Kick off the new process
     my $pid = eval {
