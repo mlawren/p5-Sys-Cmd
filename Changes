@@ -39,6 +39,7 @@ v0.986.4 (yyyy-mm-dd)
         - Add an author-only coverage threshold check.
         - Log normal start and stop events with Log::Any (abnormal
           events were already logged).
+        - Documentation overhaul.
 
     Packaging/Dependencies:
         - Declare runtime Cwd, File::Spec and IO::Select dependencies.
