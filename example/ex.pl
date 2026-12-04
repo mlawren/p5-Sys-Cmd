@@ -15,21 +15,10 @@ print "t/\n";
 my $commit = $git->( 'ls-files', { dir => 't' } );
 print $commit, "\n";
 
-my $dummy = runsub(
-    'junk-cmd',
-    {
-        input => "Gotcha!\n",
-        mock  => sub {
-            [
-                'mocked: ' . $_[0]->cmdline . ': ' . $_[0]->input . "\n",
-                "err\n", 0, 9, 1
-            ];
-        },
-    }
-);
+my $dummy = runsub( $^X, { input => "Gotcha!\n" } );
 
-eval { $dummy->( 'some', 'args' ) };
-print "\n";
+eval { $dummy->( '-e', 'print STDERR "err\n"; exit 9' ); };
+print "Caught: $@\n";
 
 $git->('bad-cmd');
 __END__

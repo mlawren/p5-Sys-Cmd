@@ -2,11 +2,14 @@ package Sys::Cmd::Process;
 use v5.18;
 use warnings;
 use Carp     qw[];
+use Errno    qw[EINTR];
 use Log::Any qw[$log];
 
-our $VERSION = 'v0.986.3';
+require Sys::Cmd;    # provides _croak
 
-### START Class::Inline ### v0.0.1 Thu Dec 11 13:24:57 2025
+our $VERSION = 'v0.986.4';
+
+### START Class::Inline ### v0.0.1 Fri Nov 27 14:50:27 2026
 require Carp;
 our ( @_CLASS, $_FIELDS, %_NEW );
 
@@ -60,8 +63,8 @@ sub _NEW {
     $_[0]{'cmd'} = eval { $_FIELDS->{'cmd'}->{'isa'}->( $_[0]{'cmd'} ) };
     delete $_[0]{'cmd'} || Carp::confess( 'Sys::Cmd::Process cmd: ' . $@ )
       if $@;
-    map { delete $_[1]->{$_} } 'cmd', 'on_exit', 'pid', 'status', 'stderr',
-      'stdin', 'stdout';
+    map { delete $_[1]->{$_} } 'cmd', 'pid', 'status', 'stderr', 'stdin',
+      'stdout';
 }
 
 sub __RO {
@@ -98,12 +101,7 @@ sub exit {
     $_[0]{'exit'} //= $_FIELDS->{'exit'}->{'default'}->( $_[0] );
 }
 sub has_exit { exists $_[0]{'exit'} }
-
-sub on_exit {
-    if ( @_ > 1 ) { $_[0]{'on_exit'} = $_[1] }
-    $_[0]{'on_exit'} // undef;
-}
-sub pid { __RO() if @_ > 1; $_[0]{'pid'} // undef }
+sub pid      { __RO() if @_ > 1; $_[0]{'pid'} // undef }
 
 sub signal {
     __RO() if @_ > 1;
@@ -149,8 +147,7 @@ sub stdout { __RO() if @_ > 1; $_[0]{'stdout'} // undef }
     _ret => {
         is  => 'rw',
         isa => sub {
-            defined( $_[0] )
-              or die Data::Dumper::Dumper( \@_ ) . "_ret must be defined! @_";
+            defined( $_[0] ) or die "_ret must be defined!\n";
             $_[0];
         },
         init_arg  => undef,
@@ -178,10 +175,15 @@ sub stdout { __RO() if @_ > 1; $_[0]{'stdout'} // undef }
     },
     status => {
         is      => 'rw',
-        default => 'Running',
+        default => 'Started',
     },
-    on_exit => { is => 'rw', },
   };
+
+sub BUILD {
+    my $self = shift;
+    $log->info( $self->status, { cmd => $self->cmd, pid => $self->pid } );
+
+}
 
 sub cmdline {
     my $self = shift;
@@ -214,7 +216,7 @@ sub close {
 sub wait_child {
     my $self = shift;
     my $pid  = $self->pid // return;
-    return $self->exit if $self->has__ret;
+    return not( $self->exit or $self->signal ) if $self->has__ret;
 
     my $ret = -1;    # default means: bad execution for some reasons
 
@@ -223,17 +225,17 @@ sub wait_child {
         local $?;
         local $!;
 
-        my $pid = waitpid $self->pid, 0;
-        $ret = $?;
+        my $reaped;
+        do {
+            $reaped = waitpid $pid, 0;
+        } while ( $reaped == -1 && $! == EINTR );
 
-        if ( $pid != $self->pid ) {
-            warn
-              sprintf( 'Could not reap child process %d (waitpid returned: %d)',
-                $self->pid, $pid );
-            $ret = 0;
+        if ( $reaped != $pid ) {
+            warn sprintf(
+                'Could not reap child process %d (waitpid returned: %d): %s',
+                $pid, $reaped, $! );
         }
-
-        if ( $ret == -1 ) {
+        elsif ( $? == -1 ) {
 
             # So waitpid returned a PID but then sets $? to this
             # strange value? (Strange in that tests randomly show it to
@@ -250,18 +252,15 @@ sub wait_child {
             # dodgy is going on.
             warn __PACKAGE__
               . ' received invalid child exit status for pid '
-              . $self->pid
-              . ' Setting to 0';
-            $ret = 0;
-
+              . $pid
+              . ' Treating as a failed wait';
+        }
+        else {
+            $ret = $?;
         }
     }
 
     $self->_ret($ret);
-
-    if ( my $subref = $self->on_exit ) {
-        $subref->($self);
-    }
 
     $self->status(
         do {
@@ -269,6 +268,7 @@ sub wait_child {
                 $log->warn(
                     'Killed',
                     {
+                        cmd    => $self->cmd,
                         pid    => $self->pid,
                         signal => $self->signal,
                         core   => $self->core
@@ -279,13 +279,19 @@ sub wait_child {
                 $log->warn(
                     'Non-zero exit',
                     {
+                        cmd  => $self->cmd,
                         pid  => $self->pid,
                         exit => $self->exit
                     }
                 );
             }
             else {
-                'Terminated';
+                $log->info(
+                    'Terminated',
+                    {
+                        pid => $self->pid,
+                    }
+                );
             }
         }
     );
@@ -309,7 +315,7 @@ Sys::Cmd::Process - process interaction object for Sys::Cmd
 
 =head1 VERSION
 
-v0.986.3 (2025-12-11)
+v0.986.4 (2026-12-04)
 
 =head1 SYNOPSIS
 
@@ -374,6 +380,25 @@ call getline() etc methods on it.
 
 =back
 
+The C<status()> attribute holds a description of the process state.
+B<Sys::Cmd::Process> sets it to a string starting with one of the
+following:
+
+=over
+
+=item * Started - set at creation time
+
+=item * Terminated - normal process exit
+
+=item * Non-zero exit - unusual process exit
+
+=item * Killed - termination via signal
+
+=back
+
+This attribute can also be set at run time by the caller if desired,
+but note that C<wait_child()> overwrites it.
+
 When no more interaction with the process is required, the following
 methods are used for cleanup:
 
@@ -387,7 +412,9 @@ Close the remaining open filehandles to the child process.
 
 Wait for the child process to finish using
 L<waitpid|http://perldoc.perl.org/functions/waitpid.html> and collect
-the exit status. Returns true if the child terminated normally.
+the exit status. Returns true if the child terminated normally, and
+false if it could not be reaped or terminated abnormally. Waits
+interrupted by a signal are retried.
 
 =back
 
@@ -408,27 +435,15 @@ The command's exit value.
 
 The signal number (if any) that terminated the command.
 
-=item status() -> $str
-
-A description of the process state. B<Sys::Cmd::Process> sets it to a
-string starting with one of the following:
-
-=over
-
-=item * Running - set at creation time
-
-=item * Terminated - normal process exit
-
-=item * Non-zero exit - unusual process exit
-
-=item * Killed - termination via signal
-
 =back
 
-This attribute can be set by the caller if desired, but note that
-C<wait_child()> overwrites it.
+=head2 Logging
 
-=back
+Event messages are emitted through L<Log::Any>. C<Started> and
+C<Terminated> are logged at C<info> level. C<Non-zero exit> and
+C<Killed> are logged at C<warning> level. The status string is the log
+message and structured context (C<cmd>, C<pid>, and C<exit>, C<signal>
+or C<core> where relevant) are attached as well.
 
 =head1 AUTHOR
 
@@ -436,7 +451,7 @@ Mark Lawrence E<lt>mark@rekudos.netE<gt>
 
 =head1 COPYRIGHT AND LICENSE
 
-Copyright 2011-2025 Mark Lawrence <mark@rekudos.net>
+Copyright 2011-2026 Mark Lawrence <mark@rekudos.net>
 
 This program is free software; you can redistribute it and/or modify it
 under the terms of the GNU General Public License as published by the

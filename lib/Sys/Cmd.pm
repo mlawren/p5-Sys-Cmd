@@ -2,34 +2,40 @@ package Sys::Cmd;
 use v5.18;
 
 use warnings;
-no warnings "experimental::lexical_subs";
-use feature 'lexical_subs';
 
 use Carp            qw[];
 use Cwd             qw[getcwd];
 use Encode::Locale  qw[$ENCODING_LOCALE];      # Also Creates the 'locale' alias
 use Encode          qw[encode resolve_alias];
 use IO::Handle      qw[];
-use Log::Any        qw[$log];
 use Proc::FastSpawn qw[];
 use Sys::Cmd::Process;
 use Exporter::Tidy _map => {
-    run    => sub { _syscmd( undef, @_ )->_run },
-    spawn  => sub { _syscmd( undef, @_ )->_spawn },
-    syscmd => sub { _syscmd( undef, @_ ) },
+    run   => sub { Sys::Cmd->_new_from(@_)->_run },
+    spawn => sub {
+        my $cmd  = Sys::Cmd->_new_from(@_);
+        my $proc = $cmd->_spawn;
+        $cmd->_write_input($proc);
+        return $proc;
+    },
     runsub => sub {
-        my $cmd = _syscmd( undef, @_ );
-        sub { @_ ? _syscmd( $cmd, @_ )->_run : $cmd->_run }
+        my $cmd = Sys::Cmd->_new_from(@_);
+        sub { @_ ? $cmd->_merge_with(@_)->_run : $cmd->_run }
     },
     spawnsub => sub {
-        my $cmd = syscmd( undef, @_ );
-        sub { @_ ? _syscmd( $cmd, @_ )->_spawn : $cmd->_spawn }
+        my $cmd = Sys::Cmd->_new_from(@_);
+        sub {
+            my $this = @_ ? $cmd->_merge_with(@_) : $cmd;
+            my $proc = $this->_spawn;
+            $this->_write_input($proc);
+            return $proc;
+        }
     },
 };
 
-our $VERSION = 'v0.986.3';
+our $VERSION = 'v0.986.4';
 
-### START Class::Inline ### v0.0.1 Thu Dec 11 13:24:56 2025
+### START Class::Inline ### v0.0.1 Fri Nov 27 14:50:26 2026
 require Carp;
 our ( @_CLASS, $_FIELDS, %_NEW );
 
@@ -86,11 +92,8 @@ sub _NEW {
     $_[0]{'env'} = eval { $_FIELDS->{'env'}->{'isa'}->( $_[0]{'env'} ) }
       if exists $_[0]{'env'};
     delete $_[0]{'env'} || Carp::confess( 'Sys::Cmd env: ' . $@ ) if $@;
-    $_[0]{'mock'} = eval { $_FIELDS->{'mock'}->{'isa'}->( $_[0]{'mock'} ) }
-      if exists $_[0]{'mock'};
-    delete $_[0]{'mock'} || Carp::confess( 'Sys::Cmd mock: ' . $@ ) if $@;
     map { delete $_[1]->{$_} } '_coderef', 'cmd', 'dir', 'encoding', 'env',
-      'err', 'exit', 'input', 'log_any', 'mock', 'on_exit', 'out';
+      'err', 'exit', 'input', 'out';
 }
 
 sub __RO {
@@ -116,27 +119,11 @@ sub encoding {
       if $@;
     $_[0]{'encoding'};
 }
-sub env     { __RO() if @_ > 1; $_[0]{'env'}     // undef }
-sub err     { __RO() if @_ > 1; $_[0]{'err'}     // undef }
-sub exit    { __RO() if @_ > 1; $_[0]{'exit'}    // undef }
-sub input   { __RO() if @_ > 1; $_[0]{'input'}   // undef }
-sub log_any { __RO() if @_ > 1; $_[0]{'log_any'} // undef }
-
-sub mock {
-    if ( @_ > 1 ) {
-        $_[0]{'mock'} = eval { $_FIELDS->{'mock'}->{'isa'}->( $_[1] ) };
-        delete $_[0]{'mock'}
-          || Carp::confess( 'invalid (Sys::Cmd::mock) value: ' . $@ )
-          if $@;
-    }
-    $_[0]{'mock'} // undef;
-}
-
-sub on_exit {
-    if ( @_ > 1 ) { $_[0]{'on_exit'} = $_[1] }
-    $_[0]{'on_exit'} // undef;
-}
-sub out { __RO() if @_ > 1; $_[0]{'out'} // undef }
+sub env   { __RO() if @_ > 1; $_[0]{'env'}   // undef }
+sub err   { __RO() if @_ > 1; $_[0]{'err'}   // undef }
+sub exit  { __RO() if @_ > 1; $_[0]{'exit'}  // undef }
+sub input { __RO() if @_ > 1; $_[0]{'input'} // undef }
+sub out   { __RO() if @_ > 1; $_[0]{'out'}   // undef }
 @_CLASS = grep 1,    ### END Class::Inline ###
   {
     cmd => {
@@ -176,20 +163,10 @@ sub out { __RO() if @_ > 1; $_[0]{'out'} // undef }
             $_[0];
         },
     },
-    input   => {},
-    log_any => {},
-    out     => {},
-    err     => {},
-    exit    => {},
-    mock    => {
-        is  => 'rw',
-        isa => sub {
-            ( ( not defined $_[0] ) || 'CODE' eq ref $_[0] )
-              || _croak('must be CODEref');
-            $_[0];
-        },
-    },
-    on_exit => { is => 'rw', },
+    input => {},
+    out   => {},
+    err   => {},
+    exit  => {},
   };
 
 sub _croak {
@@ -198,35 +175,15 @@ sub _croak {
     Carp::croak(@_);
 }
 
-sub _syscmd {
-    my $template = shift;
-
-    my ( @cmd, $opts );
-    foreach my $arg (@_) {
-        if ( ref($arg) eq 'HASH' ) {
-            _croak( __PACKAGE__ . ': only a single hashref allowed' )
-              if $opts;
-            $opts = $arg;
-        }
-        else {
-            push( @cmd, $arg );
-        }
-    }
-    $opts //= {};
-
-    if ($template) {
-        $opts->{cmd} = [ @{ $template->cmd }, @cmd ];
-        if ( exists $opts->{env} ) {
-            my %env = ( each %{ $template->env }, each %{ $opts->{env} } );
-            $opts->{env} = \%env;
-        }
-        return Sys::Cmd->new( { %$template, %$opts } );
-    }
+sub _new_from {
+    my $class = shift;
+    my @cmd   = grep { ref($_) ne 'HASH' } @_;
+    my @opt   = grep { ref($_) eq 'HASH' } @_;
 
     _croak('$cmd must be defined') unless @cmd && defined $cmd[0];
+    _croak( __PACKAGE__ . ': only a single hashref allowed' ) if @opt > 1;
 
-    if ( 'CODE' ne ref( $cmd[0] ) and not $opts->{mock} ) {
-        delete $opts->{mock};
+    if ( 'CODE' ne ref( $cmd[0] ) ) {
         require File::Spec;
         if ( File::Spec->splitdir( $cmd[0] ) == 1 ) {
             require File::Which;
@@ -237,13 +194,28 @@ sub _syscmd {
         if ( !-x $cmd[0] ) {
             _croak( 'command not executable: ' . $cmd[0] );
         }
+
+        $cmd[0] = "$cmd[0]" if ref $cmd[0];    # Clear out Path::Tiny
     }
-    $opts->{cmd} = \@cmd;
-    Sys::Cmd->new($opts);
+    $opt[0]->{cmd} = \@cmd;
+    $class->new( $opt[0] );
 }
 
-my sub _fastspawn {
-    my @cmd = @_;
+sub _merge_with {
+    my $self = shift;
+    my @cmd  = grep { ref($_) ne 'HASH' } @_;
+    my @opt  = grep { ref($_) eq 'HASH' } @_;
+    _croak( __PACKAGE__ . ': only a single hashref allowed' ) if @opt > 1;
+
+    my %opt = %{ $opt[0] // {} };
+    $opt{cmd} = [ @{ $self->cmd }, @cmd ];
+    $opt{env} = { %{ $self->env // {} }, %{ $opt{env} } }
+      if exists $opt{env};
+    Sys::Cmd->new( { %$self, %opt } );
+}
+
+sub _fastspawn {
+    my $self = shift;
 
     # Backup the original 0,1,2 file descriptors
     open my $old_fd0, '<&', 0;
@@ -275,9 +247,15 @@ my sub _fastspawn {
       $stdin,    $stdout,    $stderr;
 
     # Re-open 0,1,2 by duping the child pipe ends
-    open $fd0, '<&', fileno($child_in)  || die "open: $!";
-    open $fd1, '>&', fileno($child_out) || die "open: $!";
-    open $fd2, '>&', fileno($child_err) || die "open: $!";
+    open( $fd0, '<&', fileno($child_in) )  || die "open: $!";
+    open( $fd1, '>&', fileno($child_out) ) || die "open: $!";
+    open( $fd2, '>&', fileno($child_err) ) || die "open: $!";
+
+    # Convert command line
+    my $enc = $self->encoding;
+    my @cmd =
+      map { encode( $enc => $_, Encode::FB_CROAK | Encode::LEAVE_SRC ) }
+      @{ $self->cmd };
 
     # Kick off the new process
     my $pid = eval {
@@ -293,9 +271,9 @@ my sub _fastspawn {
     my $err = $@;
 
     # Restore our local 0,1,2 to the originals
-    open $fd0, '<&', fileno($old_fd0) || die "open: $!";
-    open $fd1, '>&', fileno($old_fd1) || die "open: $!";
-    open $fd2, '>&', fileno($old_fd2) || die "open: $!";
+    open( $fd0, '<&', fileno($old_fd0) ) || die "open: $!";
+    open( $fd1, '>&', fileno($old_fd1) ) || die "open: $!";
+    open( $fd2, '>&', fileno($old_fd2) ) || die "open: $!";
 
     # Parent doesn't need to see the child or backup descriptors anymore
     close($_) || die "close: $!"
@@ -310,7 +288,8 @@ my sub _fastspawn {
     _croak($err) if $err;
     _croak('Unable to spawn child') unless defined $pid;
 
-    (
+    Sys::Cmd::Process->new(
+        cmd    => $self->cmd,
         pid    => $pid,
         stdin  => $stdin,
         stdout => $stdout,
@@ -318,10 +297,8 @@ my sub _fastspawn {
     );
 }
 
-my sub _fork {
-    my $encoding = shift // die 'need encoding';
-    my $code     = shift // die 'need code';
-    my @args     = @_;
+sub _fork {
+    my $self = shift;
     my ( $stdin, $stdout, $stderr ) =
       ( IO::Handle->new, IO::Handle->new, IO::Handle->new, );
 
@@ -341,7 +318,8 @@ my sub _fork {
           $child_out,
           $child_err;
 
-        return (
+        return Sys::Cmd::Process->new(
+            cmd    => $self->cmd,
             pid    => $pid,
             stdin  => $stdin,
             stdout => $stdout,
@@ -352,6 +330,7 @@ my sub _fork {
     # Child
     $child_err->autoflush(1);
 
+    my $encoding = $self->encoding;
     foreach my $quad (
         [ \*STDERR, '>&=', fileno($child_err), 1 ],
         [ \*STDOUT, '>&=', fileno($child_out), 1 ],
@@ -379,6 +358,8 @@ my sub _fork {
       $child_out,
       $child_err;
 
+    my @args = @{ $self->cmd };
+    my $code = shift @args;
     $code->(@args);
     _exit(0);
 
@@ -389,42 +370,46 @@ my sub _fork {
 sub _spawn {
     my $self = shift;
     my $dir  = $self->dir;
-    my $cwd  = getcwd if defined $dir;
+    my $cwd;
+
+    if ( defined $dir ) {
+        $cwd = getcwd;
+        die "getcwd: $!" unless defined $cwd;
+    }
 
     my $proc = eval {
         local %ENV = %ENV;
-        my $locale = $self->encoding;
-        while ( my ( $key, $val ) = each %{ $self->env // {} } ) {
-            my $keybytes = encode( $locale, $key, Encode::FB_CROAK );
+        my $enc = $self->encoding;
+        my $env = $self->env // {};
+        for my $key ( keys %$env ) {
+            my $val      = $env->{$key};
+            my $keybytes = encode( $enc, $key, Encode::FB_CROAK );
             if ( defined $val ) {
-                $ENV{$keybytes} = encode( $locale, $val, Encode::FB_CROAK );
+                $ENV{$keybytes} = encode( $enc, $val, Encode::FB_CROAK );
             }
             else {
                 delete $ENV{$keybytes};
             }
         }
 
-        chdir $dir or die "chdir: $!" if defined $dir;
-        my $oe = $self->on_exit;
+        chdir $dir or die "chdir $dir: $!" if defined $dir;
 
-        Sys::Cmd::Process->new(
-            cmd => $self->cmd,
-            $oe ? ( on_exit => $oe ) : (),
-            $self->_coderef
-            ? _fork( $self->encoding, @{ $self->cmd } )
-            : _fastspawn(
-                map {
-                    encode(
-                        $locale => $_,
-                        Encode::FB_CROAK | Encode::LEAVE_SRC
-                    )
-                } @{ $self->cmd }
-            )
-        );
+        $self->_coderef
+          ? $self->_fork()
+          : $self->_fastspawn();
     };
+
     my $err = $@;
-    chdir $cwd if defined $dir;
-    die $err   if $err;
+
+    my $restore_err;
+    if ( defined $dir ) {
+        my $ok = chdir $cwd;
+        $restore_err = "chdir $cwd: $!" unless $ok;
+    }
+
+    die join( '; ', $err, $restore_err ) if $err && defined $restore_err;
+    die $restore_err                     if defined $restore_err;
+    die $err                             if $err;
 
     my $enc = ':encoding(' . $self->encoding . ')';
     binmode( $proc->stdin,  $enc ) or warn "binmode stdin: $!";
@@ -433,22 +418,24 @@ sub _spawn {
 
     $proc->stdin->autoflush(1);
 
-    # some input was provided
-    if ( defined( my $input = $self->input ) ) {
-        local $SIG{PIPE} =
-          sub { warn "Broken pipe when writing to:" . $proc->cmdline };
+    $proc;
+}
 
-        if ( ( 'ARRAY' eq ref $input ) && @$input ) {
-            $proc->stdin->print(@$input);
-        }
-        elsif ( length $input ) {
-            $proc->stdin->print($input);
-        }
+sub _write_input {
+    my ( $self, $proc ) = @_;
+    return unless defined( my $input = $self->input );
 
-        $proc->stdin->close;
+    local $SIG{PIPE} =
+      sub { warn "Broken pipe when writing to:" . $proc->cmdline };
+
+    if ( 'ARRAY' eq ref $input ) {
+        $proc->stdin->print(@$input) if @$input;
+    }
+    elsif ( length $input ) {
+        $proc->stdin->print($input);
     }
 
-    $proc;
+    $proc->stdin->close;
 }
 
 sub _run {
@@ -456,27 +443,68 @@ sub _run {
     my $proc   = $self->_spawn;
     my $stderr = $proc->stderr;
     my $stdout = $proc->stdout;
+    my $stdin  = $proc->stdin;
 
     # Select idea borrowed from System::Command
     require IO::Select;
-    my $select = IO::Select->new( $stdout, $stderr );
+    my $read  = IO::Select->new( $stdout, $stderr );
+    my $write = IO::Select->new;
+    my ( $bytes, $offset ) = ( '', 0 );
+
+    if ( defined( my $input = $self->input ) ) {
+        my @parts = 'ARRAY' eq ref $input ? @$input : ($input);
+        my $enc   = $self->encoding;
+        $bytes = join '', map {
+                utf8::is_utf8($_)
+              ? encode( $enc, $_, Encode::FB_CROAK | Encode::LEAVE_SRC )
+              : $_
+        } @parts;
+        if ( length $bytes ) {
+            binmode( $stdin, ':raw' ) or warn "binmode stdin: $!";
+            $write->add($stdin);
+        }
+        else {
+            $stdin->close;
+        }
+    }
+
     my @err;
     my @out;
+    local $SIG{PIPE} =
+      sub { warn "Broken pipe when writing to:" . $proc->cmdline };
 
-    while ( my @ready = $select->can_read ) {
-        for my $fh (@ready) {
+    while ( $read->count || $write->count ) {
+        my ( $ready_read, $ready_write ) =
+          IO::Select->select( $read, $write, undef );
+
+        for my $fh (@$ready_write) {
+            my $written = syswrite( $fh, $bytes, 4096, $offset );
+            if ( !defined $written || !$written ) {
+                warn "syswrite: $!" if !defined $written;
+                $write->remove($fh);
+                $fh->close;
+                next;
+            }
+            $offset += $written;
+            if ( $offset >= length $bytes ) {
+                $write->remove($fh);
+                $fh->close;
+            }
+        }
+
+        for my $fh (@$ready_read) {
             my $dest = $fh == $stdout ? \@out : \@err;
             if ( defined( my $line = <$fh> ) ) {
                 push @$dest, $line;
             }
             else {
-                $select->remove($fh);
+                $read->remove($fh);
                 $fh->close;
             }
         }
     }
 
-    $proc->stdin->close;
+    $stdin->close;
     my $ok = $proc->wait_child;
 
     if ( my $ref = $self->exit ) {
@@ -503,10 +531,6 @@ sub _run {
     }
 }
 
-# Legacy object interface, undocumented.
-sub run   { _syscmd(@_)->_run }
-sub spawn { _syscmd(@_)->_spawn }
-
 1;
 
 __END__
@@ -517,24 +541,15 @@ Sys::Cmd - Run a system command or spawn a process
 
 =head1 VERSION
 
-v0.986.3 (2025-12-11)
+v0.986.4 (2026-12-04)
 
 =head1 SYNOPSIS
 
     use Sys::Cmd qw/run runsub spawn/;
 
-Catch a command's standard output, warning on anything sent to stderr,
-raise an exception on abnormal exit:
-
+    # One-shot
     my $output = run( 'ls', '--long' );
-
-Commands can be fed input from Perl and return separate lines in in
-array context:
-
     my @XYZ = run( 'cat', '-n', { input => "X\nY\nZ\n", } );
-
-Put outputs and exit value directly into scalars, in which case no
-warnings or exceptions are triggered:
 
     my ($out, $err, $exit);
     run( 'ls', 'FILE_NOT_FOUND', {
@@ -543,20 +558,17 @@ warnings or exceptions are triggered:
         exit => \$exit,
     });
 
-A type of templating exists for multiple calls to the same command with
-pre-defined defaults:
-
+    # Repeatable
     my $ls = runsub( 'ls',        # Returns a subref
         {
             dir => '/tmp',
             out => \$out,
         }
     );
-    $ls->()                       &&  print $out;
-    $ls->({ dir => '/elsewhere'}) &&  print $out;
+    $ls->('--long')                 &&  print $out;
+    $ls->({ dir => '/elsewhere'})   &&  print $out;
 
-Use C<spawn> for asynchronous interaction:
-
+    # File-handles
     my $proc = spawn( @cmd );
     printf "pid %d\n", $proc->pid;
 
@@ -571,30 +583,37 @@ Use C<spawn> for asynchronous interaction:
 
 B<Sys::Cmd> lets you run a system command and capture its output, or
 spawn and interact with a process through its C<stdin>, C<stdout> and
-C<stderr> handles.
+C<stderr> handles. It offers a kind of templating for multiple calls to
+the same command with pre-defined defaults.
 
-It provides something of a superset of Perl's builtin external process
-functions ("system", "qx//", "fork"+"exec", and "open"):
+Neither Perl's builtin external process functions or the plethora of
+modules on CPAN fit my desire for:
 
 =over
 
-=item * Command lookups using L<File::Which> (run, spawn)
+=item * Efficient process spawning
 
-=item * Efficient process spawning with L<Proc::FastSpawn> (run, spawn)
+=item * Warn on error output
 
-=item * Warn on error output (run)
+=item * Exception on failure
 
-=item * Raise exception on failure (run)
-
-=item * Capture output, error and exit separately (run, spawn)
+=item * Capture output, error and exit separately
 
 =item * Sensible exit and signal values
 
-=item * Asynchronous interaction through file handles (spawn)
+=item * File handle access
 
-=item * Template functions for repeated calls (runsub, spawnsub)
+=item * Automatic locale-aware handle encoding
+
+=item * Template functions for repeated calls
 
 =back
+
+So this implementation aims for a small dependency footprint and
+predictable behaviour. Command lookup is via L<File::Which>. Fast
+spawning is via L<Proc::FastSpawn>.  It deliberately does not (yet)
+manage C<SIGCHLD>, provide timeouts or process groups, or integrate
+with an event loop.
 
 =head2 Command Path
 
@@ -621,29 +640,38 @@ The remaining scalar elements of C<@cmd> are passed as arguments.
 
 A function's C<@cmd> list may also include an optional C<\%opts> HASH
 reference to adjust aspects of the execution.  The following
-configuration items (key => default) are common to all B<Sys::Cmd>
+configuration items (key -> default) are common to all B<Sys::Cmd>
 functions.
 
 =over
 
-=item dir => $CWD
+=item dir -> $CWD
 
 The working directory the command will be run in. Note that a relative
 command path might not be valid if the current directory changes.
 
-=item encoding => $Encode::Locale::ENCODING_LOCALE
+The current process changes directory while the child is spawned, then
+the old directory is restored. Other threads and signal handlers in the
+parent can observe the temporary change. If it cannot be restored,
+C<spawn()> and C<run()> die.
+
+=item encoding -> $Encode::Locale::ENCODING_LOCALE
 
 A string value identifying the encoding that applies to input/output
 file-handles, command arguments, and environment variables.  Defaults
 to the 'locale' alias from L<Encode::Locale>.
 
-=item env => {}
+=item env -> {}
 
 A hashref containing key/values to be added to the current environment
 at run-time. If a key has an undefined value then the key is removed
 from the environment altogether.
 
-=item input => undef
+C<%ENV> in the parent process is replaced with a modified copy while
+the child is spawned, then restored. Other threads and signal handlers
+in the parent can observe the temporary values.
+
+=item input -> undef
 
 A scalar (string), or ARRAY reference, which is fed to the command via
 its standard input, which is then closed.  An empty value ('') or empty
@@ -653,25 +681,13 @@ undefined value (the default) leaves the handle open.
 Some commands close their standard input on startup, which causes a
 SIGPIPE when trying to write to it, for which B<Sys::Cmd> will warn.
 
-=begin comment
-
-=item mock
-
-A subroutine reference which runs instead of the actual command, which
-provides the fake outputs and exit values. See L</"MOCKING"> below for
-details.
-
-=end comment
-
-=item on_exit
-
-A subref to be called at the time that process termination is detected.
-
 =back
 
 =head1 FUNCTIONS
 
-The following functions are exportable from B<Sys::Cmd>:
+The following are exportable from B<Sys::Cmd>:
+
+=head2 One-Shot Functions
 
 =over 4
 
@@ -680,28 +696,28 @@ The following functions are exportable from B<Sys::Cmd>:
 Executes C<@cmd> and waits for the process to exit. Raises an exception
 in the event of non-zero exit value, otherwise warns for any errors
 received. In array context returns a list of lines instead of a scalar
-string. Accepts the following additional configuration keys:
+string. C<%opt> accepts the following additional configuration keys:
 
 =over
 
-=item out => \$scalar
+=item out -> \$scalar
 
 A reference to a scalar which is populated with output. When given
 C<run()> returns nothing.
 
-=item err => \$scalar
+=item err -> \$scalar
 
 A reference to a scalar which is populated with error output. When
 given C<run()> does not warn of errors.
 
-=item exit => \$scalar
+=item exit -> \$scalar
 
 A reference to a scalar which is populated with the exit value. When
 given C<run()> does not raise an exception on a non-zero exit.
 
 =back
 
-=item spawn( @cmd, [\%opt] ) => Sys::Cmd::Process
+=item spawn( @cmd, [\%opt] ) -> Sys::Cmd::Process
 
 Return an object representing the process running according to C<@cmd>
 and C<\%opt>. This is the core mechanism underlying C<run>.
@@ -720,21 +736,9 @@ different arguments or environments, a kind of "templating" mechanism
 can be useful, to avoid repeating full configuration values and wearing
 a path lookup penalty each call.
 
-=begin comment
-
-=item syscmd( @cmd, [\%opt] ) => Sys::Cmd
-
-Return a B<Sys::Cmd> object representing a I<future> command (or
-coderef) to be executed in some way. You can then call multiple
-C<run()> or C<spawn()> I<methods> on the object for the actual work.
-The methods work the same way in terms of input, output, and return
-values as the exported package functions below.
-
-=end comment
-
 =over
 
-=item runsub( @cmd, [\%opt] ) => CODEref
+=item runsub( @cmd, [\%opt] ) -> CODEref
 
 Returns a subroutine reference representing a I<future> command to be
 executed in the style of "run", with default arguments and options.
@@ -760,7 +764,7 @@ When called, additional arguments and options are I<merged>:
         }
     ));
 
-=item spawnsub( @cmd, [\%opt] ) => CODEref
+=item spawnsub( @cmd, [\%opt] ) -> CODEref
 
 Returns a subroutine reference representing a I<future> process to be
 created in the style of "spawn", with default arguments and options.
@@ -778,56 +782,102 @@ When called, additional arguments and options are I<merged>.
 
 =back
 
-=begin comment
-
-=head1 MOCKING (EXPERIMENTAL!)
-
-The C<mock> subroutine, when given, runs instead of the command line
-process. It is passed the B<Sys::Cmd::Process> object as its first
-argument, which gives it access to the cmdline, dir, env, encoding,
-attributes as methods.
-
-    run(
-        'junk',
-        {
-            input => 'food',
-            mock  => sub {
-                my $proc  = shift;
-                my $input = shift;
-                [ $proc->cmdline . ":Thanks for $input!\n", '', 0 ];
-            }
-        }
-    );
-
-It is required to return an ARRAY reference (possibly empty), with the
-following elements:
-
-    [
-        "standard output\n",    # default ''
-        "standard error\n",     # default ''
-        $exit,                  # default 0
-        $signal,                # default 0
-        $core,                  # default 0
-    ]
-
-Those values are then returned from C<run> as usual. At present this
-feature is not useful for interactive (i.e. spawned) use, as it does
-not dynamically respond to calls to C<$proc->stdin->print()>.
-
-Note that this interface is B<EXPERIMENTAL> and subject to change!
-Don't use it anywhere you can't deal with breakage!
-
-=end comment
-
 =head1 ALTERNATIVES
 
-L<AnyEvent::Run>, L<AnyEvent::Util>, L<Argv>, L<Capture::Tiny>,
-L<Child>, L<Forks::Super>, L<IO::Pipe>, L<IPC::Capture>, L<IPC::Cmd>,
-L<IPC::Command::Multiplex>, L<IPC::Exe>, L<IPC::Open3>,
-L<IPC::Open3::Simple>, L<IPC::Run>, L<IPC::Run3>,
-L<IPC::RunSession::Simple>, L<IPC::ShellCmd>, L<IPC::System::Simple>,
-L<POE::Pipe::TwoWay>, L<Proc::Background>, L<Proc::Fork>,
-L<Proc::FastSpawn>, L<Spawn::Safe>, L<System::Command>
+=head2 Lower-level primitives
+
+=over
+
+=item Perl builtins (C<system>, C<qx//>, C<fork>+C<exec>, piped C<open>)
+
+Enough for one-off commands. No separate stderr capture or default
+error policy.
+
+=item L<IPC::Open3>
+
+Low-level stdin/stdout/stderr handles. You have to do your own exit
+handling.
+
+=item L<Proc::FastSpawn>, L<Proc::Fork>, L<IPC::Exe>
+
+Spawning primitives. B<Sys::Cmd> builds on L<Proc::FastSpawn> rather
+than competing with it.
+
+=back
+
+=head2 Similar scope
+
+=over
+
+=item L<System::Command>
+
+Closest match to B<Sys::Cmd> as it is the ancestor after all. Similar
+process object and C<cwd>/C<env>/C<input> options, but uses fork+exec
+internally and the multi-thousand-line L<IPC::Run> on Windows.
+
+It does process groups and tracing, and keeps reaping safe when handles
+outlive the object. Has no one-shot output collection or template
+feature.
+
+=back
+
+=head2 One-shot capture
+
+=over
+
+=item L<IPC::Run3>, L<IPC::Cmd>
+
+Capture stdin/stdout/stderr for a command that runs to completion.
+L<IPC::Run3> spools through files to avoid blocking; it leaves C<$?> to
+the caller. No interactive process handles.
+
+=item L<Capture::Tiny>
+
+Captures stdout/stderr around an arbitrary Perl block, including XS and
+child processes. Not a process manager: no input, no interactive
+handles.
+
+=item L<IPC::System::Simple>
+
+A safer C<system>/backticks replacement with good diagnostics. No
+interactive handles and no separate stderr capture in C<capture()>.
+
+=back
+
+=head2 Richer process control
+
+=over
+
+=item L<IPC::Run>
+
+Pumping, timeouts, pseudo-terminals and pipelines. Much larger API and
+dependency surface.
+
+=back
+
+=head2 Different scope
+
+=over
+
+=item Event-loop modules
+
+L<AnyEvent::Run>, L<AnyEvent::Util>, L<POE::Pipe::TwoWay> and other
+event-loop process helpers integrate spawning with an event loop.
+B<Sys::Cmd> is blocking.
+
+=item Supervision and background processes
+
+L<Child>, L<Proc::Background> and L<Forks::Super> manage process
+lifecycles, pools or background jobs rather than direct command I/O.
+
+=item Narrower helpers
+
+L<Argv>, L<Command::Run>, L<IO::Pipe>, L<IPC::Capture>,
+L<IPC::Command::Multiplex>, L<IPC::Open3::Simple>,
+L<IPC::RunSession::Simple>, L<IPC::ShellCmd> and L<Spawn::Safe> cover
+specific corners of the same space.
+
+=back
 
 =head1 SUPPORT
 
@@ -850,7 +900,7 @@ L<Git::Repository::Command> by Philippe Bruhat (BooK).
 
 =head1 COPYRIGHT AND LICENSE
 
-Copyright 2011-2025 Mark Lawrence <mark@rekudos.net>
+Copyright 2011-2026 Mark Lawrence <mark@rekudos.net>
 
 This program is free software; you can redistribute it and/or modify it
 under the terms of the GNU General Public License as published by the

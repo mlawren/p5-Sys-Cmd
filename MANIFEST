@@ -6,10 +6,17 @@ lib/Sys/Cmd/Process.pm
 Makefile.PL
 MANIFEST			This list of files
 README
-t/00-class-inlined.t
+t/construction.t
 t/info.pl
+t/lib/Sys/Cmd/TestUtil.pm
+t/locale.t
+t/logging.t
+t/process.t
 t/run.pl
+t/run.t
+t/spawn.t
 t/sys-cmd.t
+t/templates.t
 TODO
 META.yml                                 Module YAML meta-data (added by MakeMaker)
 META.json                                Module JSON meta-data (added by MakeMaker)
