@@ -276,7 +276,7 @@ sub _fastspawn {
     open( $fd2, '>&', fileno($old_fd2) ) || die "open: $!";
 
     # Parent doesn't need to see the child or backup descriptors anymore
-    close($_) || die "close: $!"
+    close($_) || warn "close: $!"
       for $old_fd0,
       $old_fd1,
       $old_fd2,

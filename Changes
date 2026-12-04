@@ -10,7 +10,7 @@ v0.986.5 (yyyy-mm-dd)
         - None.
 
     Improvements:
-        - None.
+        - Only warn on failure to close child fd in parent
 
     Packaging/Dependencies:
         - None.
