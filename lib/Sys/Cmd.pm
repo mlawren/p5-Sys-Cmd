@@ -547,18 +547,19 @@ v0.986.5 (yyyy-mm-dd)
 
     use Sys::Cmd qw/run runsub spawn/;
 
-    # One-shot
-    my $output = run( 'ls', '--long' );
-    my @XYZ = run( 'cat', '-n', { input => "X\nY\nZ\n", } );
+    # One-shot output collection + automatic warn/die
+    my $output = run(qw[ls --long]);
+    my @XYZ    = run( qw[cat -n], { input => "X\nY\nZ\n", } );
+    my ( $out, $err, $exit );
+    run( qw[ls FILE_NOT_FOUND],
+        {
+            out  => \$out,
+            err  => \$err,
+            exit => \$exit,
+        }
+    );
 
-    my ($out, $err, $exit);
-    run( 'ls', 'FILE_NOT_FOUND', {
-        out => \$out,
-        err => \$err,
-        exit => \$exit,
-    });
-
-    # Repeatable
+    # Repeatable one-shot commands
     my $ls = runsub( 'ls',        # Returns a subref
         {
             dir => '/tmp',
@@ -568,7 +569,7 @@ v0.986.5 (yyyy-mm-dd)
     $ls->('--long')                 &&  print $out;
     $ls->({ dir => '/elsewhere'})   &&  print $out;
 
-    # File-handles
+    # Access to a running command's file-handles
     my $proc = spawn( @cmd );
     printf "pid %d\n", $proc->pid;
 
@@ -609,11 +610,10 @@ modules on CPAN fit my desire for:
 
 =back
 
-So this implementation aims for a small dependency footprint and
-predictable behaviour. Command lookup is via L<File::Which>. Fast
-spawning is via L<Proc::FastSpawn>.  It deliberately does not (yet)
-manage C<SIGCHLD>, provide timeouts or process groups, or integrate
-with an event loop.
+So this module aims for a small dependency footprint and predictable
+behaviour. Command lookup is via L<File::Which>. Fast spawning is via
+L<Proc::FastSpawn>.  It does not provide timeouts or special
+integration with an event loop.
 
 =head2 Command Path
 
@@ -682,10 +682,6 @@ Some commands close their standard input on startup, which causes a
 SIGPIPE when trying to write to it, for which B<Sys::Cmd> will warn.
 
 =back
-
-=head1 FUNCTIONS
-
-The following are exportable from B<Sys::Cmd>:
 
 =head2 One-Shot Functions
 
@@ -782,6 +778,13 @@ When called, additional arguments and options are I<merged>.
 
 =back
 
+=head2 Logging
+
+B<Sys::Cmd> uses L<Log::Any> to announce process state changes. Use
+your favourite adapater to see what it is doing:
+
+    use Log::Any::Adapter ('Stderr');
+
 =head1 ALTERNATIVES
 
 =head2 Lower-level primitives
@@ -811,9 +814,9 @@ than competing with it.
 
 =item L<System::Command>
 
-Closest match to B<Sys::Cmd> as it is the ancestor after all. Similar
-process object and C<cwd>/C<env>/C<input> options, but uses fork+exec
-internally and the multi-thousand-line L<IPC::Run> on Windows.
+Closest match to B<Sys::Cmd> as it has a common ancestor. Similar
+process object and C<cwd>/C<env>/C<input> options, but only uses
+fork+exec (and the multi-thousand-line L<IPC::Run> on Windows).
 
 It does process groups and tracing, and keeps reaping safe when handles
 outlive the object. Has no one-shot output collection or template

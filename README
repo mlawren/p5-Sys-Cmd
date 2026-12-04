@@ -7,18 +7,19 @@ VERSION
 SYNOPSIS
         use Sys::Cmd qw/run runsub spawn/;
 
-        # One-shot
-        my $output = run( 'ls', '--long' );
-        my @XYZ = run( 'cat', '-n', { input => "X\nY\nZ\n", } );
+        # One-shot output collection + automatic warn/die
+        my $output = run(qw[ls --long]);
+        my @XYZ    = run( qw[cat -n], { input => "X\nY\nZ\n", } );
+        my ( $out, $err, $exit );
+        run( qw[ls FILE_NOT_FOUND],
+            {
+                out  => \$out,
+                err  => \$err,
+                exit => \$exit,
+            }
+        );
 
-        my ($out, $err, $exit);
-        run( 'ls', 'FILE_NOT_FOUND', {
-            out => \$out,
-            err => \$err,
-            exit => \$exit,
-        });
-
-        # Repeatable
+        # Repeatable one-shot commands
         my $ls = runsub( 'ls',        # Returns a subref
             {
                 dir => '/tmp',
@@ -28,7 +29,7 @@ SYNOPSIS
         $ls->('--long')                 &&  print $out;
         $ls->({ dir => '/elsewhere'})   &&  print $out;
 
-        # File-handles
+        # Access to a running command's file-handles
         my $proc = spawn( @cmd );
         printf "pid %d\n", $proc->pid;
 
@@ -64,10 +65,9 @@ DESCRIPTION
 
     *   Template functions for repeated calls
 
-    So this implementation aims for a small dependency footprint and
-    predictable behaviour. Command lookup is via File::Which. Fast
-    spawning is via Proc::FastSpawn. It deliberately does not (yet)
-    manage "SIGCHLD", provide timeouts or process groups, or integrate
+    So this module aims for a small dependency footprint and predictable
+    behaviour. Command lookup is via File::Which. Fast spawning is via
+    Proc::FastSpawn. It does not provide timeouts or special integration
     with an event loop.
 
   Command Path
@@ -126,9 +126,6 @@ DESCRIPTION
         Some commands close their standard input on startup, which
         causes a SIGPIPE when trying to write to it, for which Sys::Cmd
         will warn.
-
-FUNCTIONS
-    The following are exportable from Sys::Cmd:
 
   One-Shot Functions
     run( @cmd, [\%opt] ) => $output | @output
@@ -208,6 +205,12 @@ FUNCTIONS
             print $_->pid . ': ' . $_->stdout->getlines for @kids;
             $_->wait_child for @kids;
 
+  Logging
+    Sys::Cmd uses Log::Any to announce process state changes. Use your
+    favourite adapater to see what it is doing:
+
+        use Log::Any::Adapter ('Stderr');
+
 ALTERNATIVES
   Lower-level primitives
     Perl builtins ("system", "qx//", "fork"+"exec", piped "open")
@@ -224,10 +227,9 @@ ALTERNATIVES
 
   Similar scope
     System::Command
-        Closest match to Sys::Cmd as it is the ancestor after all.
-        Similar process object and "cwd"/"env"/"input" options, but uses
-        fork+exec internally and the multi-thousand-line IPC::Run on
-        Windows.
+        Closest match to Sys::Cmd as it has a common ancestor. Similar
+        process object and "cwd"/"env"/"input" options, but only uses
+        fork+exec (and the multi-thousand-line IPC::Run on Windows).
 
         It does process groups and tracing, and keeps reaping safe when
         handles outlive the object. Has no one-shot output collection or
