@@ -33,7 +33,7 @@ use Exporter::Tidy _map => {
     },
 };
 
-our $VERSION = 'v0.986.4';
+our $VERSION = 'v0.986.5';
 
 ### START Class::Inline ### v0.0.1 Fri Nov 27 14:50:26 2026
 require Carp;
@@ -541,7 +541,7 @@ Sys::Cmd - Run a system command or spawn a process
 
 =head1 VERSION
 
-v0.986.4 (2026-12-04)
+v0.986.5 (yyyy-mm-dd)
 
 =head1 SYNOPSIS
 
