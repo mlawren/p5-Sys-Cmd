@@ -541,7 +541,7 @@ Sys::Cmd - Run a system command or spawn a process
 
 =head1 VERSION
 
-v0.986.4 (yyyy-mm-dd)
+v0.986.4 (2026-12-04)
 
 =head1 SYNOPSIS
 

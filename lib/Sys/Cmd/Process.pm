@@ -315,7 +315,7 @@ Sys::Cmd::Process - process interaction object for Sys::Cmd
 
 =head1 VERSION
 
-v0.986.4 (yyyy-mm-dd)
+v0.986.4 (2026-12-04)
 
 =head1 SYNOPSIS
 

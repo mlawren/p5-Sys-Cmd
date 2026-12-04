@@ -1,4 +1,4 @@
-v0.986.4 (yyyy-mm-dd)
+v0.986.4 (2026-12-04) TRIAL RELEASE
 
     API / Behaviour Changes:
         - Remove the "on_exit" feature
@@ -26,9 +26,6 @@ v0.986.4 (yyyy-mm-dd)
         - Avoid an uninitialized warning for invalid _ret() values.
         - Write run() input from the select loop to avoid deadlocks with
           commands that produce output while reading input.
-
-    New Features:
-        - None.
 
     Improvements:
         - New tests for runsub and spawnsub.
