@@ -1,0 +1,6 @@
+#!/usr/bin/env bash
+set -e
+make
+cover -delete
+HARNESS_PERL_SWITCHES='-MDevel::Cover=-db,cover_db' prove -lr t
+cover -report text

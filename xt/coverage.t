@@ -21,19 +21,22 @@ my $src_mtime = @sources  ? max( map { ( stat $_ )[9] } @sources )  : 0;
 my $db_mtime  = @database ? max( map { ( stat $_ )[9] } @database ) : 0;
 
 unless ( @database and $db_mtime >= $src_mtime ) {
-    diag 'Coverage database is missing or older than lib/; regenerate it as'
-      . ' described in this file';
+    diag 'Coverage database is missing or older than lib/; Regenerate it:';
+    diag '   make';
+    diag '   cover -delete';
+    diag q{   HARNESS_PERL_SWITCHES='-MDevel::Cover=-db,cover_db' prove -lr t};
+    diag '   cover -report text';
     ok( 0, 'fresh coverage database' );
     done_testing;
     exit;
 }
 
 my %threshold = (
-    statement  => 90,
-    branch     => 75,
-    condition  => 60,
-    subroutine => 90,
-    total      => 80,
+    statement  => 95,
+    branch     => 80,
+    condition  => 64,
+    subroutine => 95,
+    total      => 85,
 );
 
 my $db = Devel::Cover::DB->new( db => 'cover_db' );
