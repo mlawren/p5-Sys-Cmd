@@ -12,6 +12,7 @@ v0.986.5 (yyyy-mm-dd)
     Improvements:
         - Detect encoding failures earlier
         - Only warn on failure to close child fd in parent
+        - Fix POD coverage for Process::status()
 
     Packaging/Dependencies:
         - None.

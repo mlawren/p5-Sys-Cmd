@@ -154,7 +154,7 @@ sub stdout { __RO() if @_ > 1; $_[0]{'stdout'} // undef }
         predicate => 1,
         default   => sub {
             Sys::Cmd::_croak(
-                'Process status values invalid before wait_child()');
+                'Process core/exit/signal values invalid before wait_child()');
         },
     },
     exit => {
@@ -380,9 +380,12 @@ call getline() etc methods on it.
 
 =back
 
-The C<status()> attribute holds a description of the process state.
-B<Sys::Cmd::Process> sets it to a string starting with one of the
-following:
+There is one (read/write) attribute that holds a description of the
+process state:
+
+=over
+
+=item status() -> string
 
 =over
 
@@ -396,8 +399,10 @@ following:
 
 =back
 
-This attribute can also be set at run time by the caller if desired,
-but note that C<wait_child()> overwrites it.
+=back
+
+The C<status()> attribute can also be manually set by users, but
+remember that C<wait_child()> overwrites it.
 
 When no more interaction with the process is required, the following
 methods are used for cleanup:
