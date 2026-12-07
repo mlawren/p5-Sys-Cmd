@@ -9,6 +9,7 @@ use Encode::Locale  qw[$ENCODING_LOCALE];      # Also Creates the 'locale' alias
 use Encode          qw[encode resolve_alias];
 use IO::Handle      qw[];
 use Proc::FastSpawn qw[];
+use Sys::Cmd::Error qw[throw];
 use Sys::Cmd::Process;
 use Exporter::Tidy _map => {
     run   => sub { Sys::Cmd->_new_from(@_)->_run },
@@ -128,10 +129,10 @@ sub out   { __RO() if @_ > 1; $_[0]{'out'}   // undef }
   {
     cmd => {
         isa => sub {
-            ref $_[0] eq 'ARRAY' || _croak("cmd must be ARRAYREF");
-            @{ $_[0] }           || _croak("Missing cmd elements");
+            ref $_[0] eq 'ARRAY' || throw("cmd must be ARRAYREF");
+            @{ $_[0] }           || throw("Missing cmd elements");
             if ( grep { !defined $_ } @{ $_[0] } ) {
-                _croak('cmd array cannot contain undef elements');
+                throw('cmd array cannot contain undef elements');
             }
             $_[0];
         },
@@ -147,19 +148,19 @@ sub out   { __RO() if @_ > 1; $_[0]{'out'}   // undef }
         default => $ENCODING_LOCALE,
         isa     => sub {
             resolve_alias( $_[0] )
-              || _croak("Unknown Encoding: $_[0]");
+              || throw("Unknown Encoding: $_[0]");
             $_[0];
         },
     },
     env => {
         isa => sub {
-            ref $_[0] eq 'HASH' || _croak("env must be HASHREF");
+            ref $_[0] eq 'HASH' || throw("env must be HASHREF");
             $_[0];
         },
     },
     dir => {
         isa => sub {
-            -d $_[0] || _croak("directory not found: $_[0]");
+            -d $_[0] || throw("directory not found: $_[0]");
             $_[0];
         },
     },
@@ -169,12 +170,6 @@ sub out   { __RO() if @_ > 1; $_[0]{'out'}   // undef }
     exit  => {},
   };
 
-sub _croak {
-    local $Carp::CarpInternal{'Sys::Cmd'}          = 1;
-    local $Carp::CarpInternal{'Sys::Cmd::Process'} = 1;
-    Carp::croak(@_);
-}
-
 sub _build_options {
     my %merged;
     for my $arg (@_) {
@@ -182,11 +177,11 @@ sub _build_options {
             my %next = %$arg;
             if ( exists $next{cmd} ) {
                 my $cmd = delete $next{cmd};
-                ref $cmd eq 'ARRAY' || _croak("cmd must be ARRAYREF");
+                ref $cmd eq 'ARRAY' || throw("cmd must be ARRAYREF");
                 push @{ $merged{cmd} }, @$cmd;
             }
             if ( exists $next{env} ) {
-                ref $next{env} eq 'HASH' || _croak("env must be HASHREF");
+                ref $next{env} eq 'HASH' || throw("env must be HASHREF");
                 $next{env} = { %{ $merged{env} // {} }, %{ $next{env} } };
             }
             %merged = ( %merged, %next );
@@ -208,11 +203,11 @@ sub _new_from {
         if ( File::Spec->splitdir( $cmd->[0] ) == 1 ) {
             require File::Which;
             $cmd->[0] = File::Which::which( $cmd->[0] )
-              || _croak( 'command not found: ' . $cmd->[0] );
+              || throw( 'command not found: ' . $cmd->[0] );
         }
 
         if ( !-x $cmd->[0] ) {
-            _croak( 'command not executable: ' . $cmd->[0] );
+            throw( 'command not executable: ' . $cmd->[0] );
         }
 
         $cmd->[0] = "$cmd->[0]" if ref $cmd->[0];    # Clear out Path::Tiny
@@ -296,8 +291,8 @@ sub _fastspawn {
       $child_err;
 
     # Complain if the spawn failed for some reason
-    _croak($err) if $err;
-    _croak('Unable to spawn child') unless defined $pid;
+    throw($err) if $err;
+    throw('Unable to spawn child') unless defined $pid;
 
     Sys::Cmd::Process->new(
         cmd    => $self->cmd,
@@ -518,7 +513,7 @@ sub _run {
         $$ref = $proc->exit;
     }
     elsif ( !$ok ) {
-        _croak( join( '', @err ) . $proc->status );
+        throw( join( '', @err ) . $proc->status );
     }
 
     if ( my $ref = $self->err ) {

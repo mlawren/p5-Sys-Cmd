@@ -14,6 +14,7 @@ v0.986.5 (yyyy-mm-dd)
         - Only warn on failure to close child fd in parent
         - Fix POD coverage for Process::status()
         - All "input" values treated as valid for the given encoding
+        - Use a common Sys::Cmd::Error::throw() for user errors
 
     Packaging/Dependencies:
         - None.

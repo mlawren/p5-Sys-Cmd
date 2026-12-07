@@ -1,11 +1,10 @@
 package Sys::Cmd::Process;
 use v5.18;
 use warnings;
-use Carp     qw[];
-use Errno    qw[EINTR];
-use Log::Any qw[$log];
-
-require Sys::Cmd;    # provides _croak
+use Carp            qw[];
+use Errno           qw[EINTR];
+use Log::Any        qw[$log];
+use Sys::Cmd::Error qw[throw];
 
 our $VERSION = 'v0.986.5';
 
@@ -119,10 +118,10 @@ sub stdout { __RO() if @_ > 1; $_[0]{'stdout'} // undef }
   {
     cmd => {
         isa => sub {
-            ref $_[0] eq 'ARRAY' || Sys::Cmd::_croak("cmd must be ARRAYREF");
-            @{ $_[0] }           || Sys::Cmd::_croak("Missing cmd elements");
+            ref $_[0] eq 'ARRAY' || throw("cmd must be ARRAYREF");
+            @{ $_[0] }           || throw("Missing cmd elements");
             if ( grep { !defined $_ } @{ $_[0] } ) {
-                Sys::Cmd::_croak('cmd array cannot contain undef elements');
+                throw('cmd array cannot contain undef elements');
             }
             $_[0];
         },
@@ -153,7 +152,7 @@ sub stdout { __RO() if @_ > 1; $_[0]{'stdout'} // undef }
         init_arg  => undef,
         predicate => 1,
         default   => sub {
-            Sys::Cmd::_croak(
+            throw(
                 'Process core/exit/signal values invalid before wait_child()');
         },
     },
