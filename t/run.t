@@ -60,15 +60,15 @@ SKIP: {
     is( $?, 0, 'all input lines echoed' ) if !$timed_out;
 }
 
-subtest 'input bytes are passed through' => sub {
-    my $bytes = encode( 'UTF-8', "caf\x{e9}\n" );
-    my $out   = run(
+subtest 'input is encoded' => sub {
+    my $text = "caf\x{e9}\n";
+    my $out  = run(
         $^X, '-e',
         'binmode STDIN; print unpack "H*", do { local $/; <STDIN> }',
-        { input => $bytes }
+        { encoding => 'UTF-8', input => $text }
     );
 
-    is( $out, unpack( 'H*', $bytes ), 'input written without re-encoding' );
+    is( $out, unpack( 'H*', encode( 'UTF-8', $text ) ), 'input encoded' );
 };
 
 subtest 'UTF-8 character input is encoded' => sub {

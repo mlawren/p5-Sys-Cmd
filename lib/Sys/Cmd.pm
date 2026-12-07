@@ -465,11 +465,7 @@ sub _run {
     if ( defined( my $input = $self->input ) ) {
         my @parts = 'ARRAY' eq ref $input ? @$input : ($input);
         my $enc   = $self->encoding;
-        $bytes = join '', map {
-                utf8::is_utf8($_)
-              ? encode( $enc, $_, Encode::FB_CROAK | Encode::LEAVE_SRC )
-              : $_
-        } @parts;
+        $bytes = encode( $enc, join( '', @parts ), Encode::FB_CROAK );
         if ( length $bytes ) {
             binmode( $stdin, ':raw' ) or warn "binmode stdin: $!";
             $write->add($stdin);
