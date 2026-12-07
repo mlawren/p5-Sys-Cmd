@@ -86,11 +86,13 @@ DESCRIPTION
 
     The remaining scalar elements of @cmd are passed as arguments.
 
-  Common Options
-    A function's @cmd list may also include an optional "\%opts" HASH
-    reference to adjust aspects of the execution. The following
-    configuration items (key -> default) are common to all Sys::Cmd
-    functions.
+  Configuration Options
+    A function's @cmd list may include multiple "\%opts" HASH
+    references. They are merged in the order given such that "env"
+    values are combined, and other keys are replaced by later occurences
+
+    The following configuration items (key -> default) are common to all
+    Sys::Cmd functions.
 
     dir -> $CWD
         The working directory the command will be run in. Note that a
@@ -128,7 +130,7 @@ DESCRIPTION
         will warn.
 
   One-Shot Functions
-    run( @cmd, [\%opt] ) => $output | @output
+    run( @cmd, [\%opt ...] ) => $output | @output
         Executes @cmd and waits for the process to exit. Raises an
         exception in the event of non-zero exit value, otherwise warns
         for any errors received. In array context returns a list of
@@ -148,9 +150,9 @@ DESCRIPTION
             value. When given run() does not raise an exception on a
             non-zero exit.
 
-    spawn( @cmd, [\%opt] ) -> Sys::Cmd::Process
+    spawn( @cmd, [\%opt ...] ) -> Sys::Cmd::Process
         Return an object representing the process running according to
-        @cmd and "\%opt". This is the core mechanism underlying "run".
+        @cmd and "\%opts". This is the core mechanism underlying "run".
 
         You can interact with the process object via its cmdline(),
         stdin(), stdout(), stderr(), close(), wait_child(), exit(),
@@ -163,7 +165,7 @@ DESCRIPTION
     mechanism can be useful, to avoid repeating full configuration
     values and wearing a path lookup penalty each call.
 
-    runsub( @cmd, [\%opt] ) -> CODEref
+    runsub( @cmd, [\%opt ...] ) -> CODEref
         Returns a subroutine reference representing a *future* command
         to be executed in the style of "run", with default arguments and
         options. When called, additional arguments and options are
@@ -189,7 +191,7 @@ DESCRIPTION
                 }
             ));
 
-    spawnsub( @cmd, [\%opt] ) -> CODEref
+    spawnsub( @cmd, [\%opt ...] ) -> CODEref
         Returns a subroutine reference representing a *future* process
         to be created in the style of "spawn", with default arguments
         and options. When called, additional arguments and options are

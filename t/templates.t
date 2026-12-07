@@ -27,6 +27,29 @@ subtest 'runsub' => sub {
     like( $again, qr/\$info =/, 'no-argument call uses template cmd' );
 };
 
+subtest 'runsub multiple options' => sub {
+    my $template = runsub(
+        @info,
+        { env => { TEMPLATE      => 'base' } },
+        { env => { SYS_CMD_INPUT => 1 } },
+    );
+
+    my $out = $template->(
+        { env => { ONE => '1' } },
+        'extra',
+        { env => { TEMPLATE => 'call', TWO => '2' }, input => 'first' },
+        'arg', { input => 'second' },
+    );
+    my $info;
+    $info = eval $out;
+    die $@ if $@;
+    is( $info->{argv}, [ 'extra', 'arg' ], 'call arguments appended in order' );
+    is( $info->{env}{TEMPLATE}, 'call',    'later env overrides template env' );
+    is( $info->{env}{ONE},      '1',       'first call env kept' );
+    is( $info->{env}{TWO},      '2',       'second call env kept' );
+    is( $info->{input},         'second',  'later call input wins' );
+};
+
 subtest 'spawnsub' => sub {
     my $template = spawnsub( @info, { env => { BASE => 'one' } } );
 

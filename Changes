@@ -7,7 +7,7 @@ v0.986.5 (yyyy-mm-dd)
         - None.
 
     New Features:
-        - None.
+        - Accept multiple option hashrefs.
 
     Improvements:
         - Detect encoding failures earlier

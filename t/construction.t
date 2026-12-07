@@ -100,13 +100,31 @@ subtest 'invalid constructor arguments' => sub {
 };
 
 subtest 'command list parsing' => sub {
-    like( dies { run() },      qr/must be defined/, 'no command' );
-    like( dies { run(undef) }, qr/must be defined/, 'undefined command' );
     like(
-        dies { run( $perl, {}, {} ) },
-        qr/only a single hashref allowed/,
-        'multiple option hashrefs'
+        dies { run() },
+        qr/required initial argument\(s\): cmd/,
+        'no command'
     );
+    like(
+        dies { run(undef) },
+        qr/cmd array cannot contain undef elements/,
+        'undefined command'
+    );
+};
+
+subtest 'multiple option hashrefs' => sub {
+    my $out = run(
+        $perl,
+        '-e',
+        'print $ENV{A}, ":", $ENV{B}, ":", <STDIN>',
+        { env   => { A => 'one' } },
+        { env   => { A => 'override', B => 'two' }, input => 'first' },
+        { input => 'second' },
+    );
+    is( $out, 'override:two:second', 'options merged in order' );
+
+    is( run( $perl, '-e', 'print "ok"', {}, {} ),
+        'ok', 'empty option hashrefs are allowed' );
 };
 
 subtest 'unexpected options' => sub {

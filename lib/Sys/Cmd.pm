@@ -175,43 +175,54 @@ sub _croak {
     Carp::croak(@_);
 }
 
+sub _build_options {
+    my %merged;
+    for my $arg (@_) {
+        if ( ref $arg eq 'HASH' ) {
+            my %next = %$arg;
+            if ( exists $next{cmd} ) {
+                my $cmd = delete $next{cmd};
+                ref $cmd eq 'ARRAY' || _croak("cmd must be ARRAYREF");
+                push @{ $merged{cmd} }, @$cmd;
+            }
+            if ( exists $next{env} ) {
+                ref $next{env} eq 'HASH' || _croak("env must be HASHREF");
+                $next{env} = { %{ $merged{env} // {} }, %{ $next{env} } };
+            }
+            %merged = ( %merged, %next );
+        }
+        else {
+            push @{ $merged{cmd} }, $arg;
+        }
+    }
+    return \%merged;
+}
+
 sub _new_from {
     my $class = shift;
-    my @cmd   = grep { ref($_) ne 'HASH' } @_;
-    my @opt   = grep { ref($_) eq 'HASH' } @_;
+    my $opt   = _build_options(@_);
+    my $cmd   = $opt->{cmd} // [];
 
-    _croak('$cmd must be defined') unless @cmd && defined $cmd[0];
-    _croak( __PACKAGE__ . ': only a single hashref allowed' ) if @opt > 1;
-
-    if ( 'CODE' ne ref( $cmd[0] ) ) {
+    if ( @$cmd && defined $cmd->[0] && 'CODE' ne ref( $cmd->[0] ) ) {
         require File::Spec;
-        if ( File::Spec->splitdir( $cmd[0] ) == 1 ) {
+        if ( File::Spec->splitdir( $cmd->[0] ) == 1 ) {
             require File::Which;
-            $cmd[0] = File::Which::which( $cmd[0] )
-              || _croak( 'command not found: ' . $cmd[0] );
+            $cmd->[0] = File::Which::which( $cmd->[0] )
+              || _croak( 'command not found: ' . $cmd->[0] );
         }
 
-        if ( !-x $cmd[0] ) {
-            _croak( 'command not executable: ' . $cmd[0] );
+        if ( !-x $cmd->[0] ) {
+            _croak( 'command not executable: ' . $cmd->[0] );
         }
 
-        $cmd[0] = "$cmd[0]" if ref $cmd[0];    # Clear out Path::Tiny
+        $cmd->[0] = "$cmd->[0]" if ref $cmd->[0];    # Clear out Path::Tiny
     }
-    $opt[0]->{cmd} = \@cmd;
-    $class->new( $opt[0] );
+    $class->new($opt);
 }
 
 sub _merge_with {
     my $self = shift;
-    my @cmd  = grep { ref($_) ne 'HASH' } @_;
-    my @opt  = grep { ref($_) eq 'HASH' } @_;
-    _croak( __PACKAGE__ . ': only a single hashref allowed' ) if @opt > 1;
-
-    my %opt = %{ $opt[0] // {} };
-    $opt{cmd} = [ @{ $self->cmd }, @cmd ];
-    $opt{env} = { %{ $self->env // {} }, %{ $opt{env} } }
-      if exists $opt{env};
-    Sys::Cmd->new( { %$self, %opt } );
+    Sys::Cmd->new( _build_options( {%$self}, @_ ) );
 }
 
 sub _fastspawn {
@@ -636,12 +647,14 @@ result is executed with L<Proc::FastSpawn>.
 
 The remaining scalar elements of C<@cmd> are passed as arguments.
 
-=head2 Common Options
+=head2 Configuration Options
 
-A function's C<@cmd> list may also include an optional C<\%opts> HASH
-reference to adjust aspects of the execution.  The following
-configuration items (key -> default) are common to all B<Sys::Cmd>
-functions.
+A function's C<@cmd> list may include multiple C<\%opts> HASH
+references. They are merged in the order given such that C<env> values
+are combined, and other keys are replaced by later occurences
+
+The following configuration items (key -> default) are common to all
+B<Sys::Cmd> functions.
 
 =over
 
@@ -687,7 +700,7 @@ SIGPIPE when trying to write to it, for which B<Sys::Cmd> will warn.
 
 =over 4
 
-=item run( @cmd, [\%opt] ) => $output | @output
+=item run( @cmd, [\%opt ...] ) => $output | @output
 
 Executes C<@cmd> and waits for the process to exit. Raises an exception
 in the event of non-zero exit value, otherwise warns for any errors
@@ -713,10 +726,10 @@ given C<run()> does not raise an exception on a non-zero exit.
 
 =back
 
-=item spawn( @cmd, [\%opt] ) -> Sys::Cmd::Process
+=item spawn( @cmd, [\%opt ...] ) -> Sys::Cmd::Process
 
 Return an object representing the process running according to C<@cmd>
-and C<\%opt>. This is the core mechanism underlying C<run>.
+and C<\%opts>. This is the core mechanism underlying C<run>.
 
 You can interact with the process object via its C<cmdline()>,
 C<stdin()>, C<stdout()>, C<stderr()>, C<close()>, C<wait_child()>,
@@ -734,7 +747,7 @@ a path lookup penalty each call.
 
 =over
 
-=item runsub( @cmd, [\%opt] ) -> CODEref
+=item runsub( @cmd, [\%opt ...] ) -> CODEref
 
 Returns a subroutine reference representing a I<future> command to be
 executed in the style of "run", with default arguments and options.
@@ -760,7 +773,7 @@ When called, additional arguments and options are I<merged>:
         }
     ));
 
-=item spawnsub( @cmd, [\%opt] ) -> CODEref
+=item spawnsub( @cmd, [\%opt ...] ) -> CODEref
 
 Returns a subroutine reference representing a I<future> process to be
 created in the style of "spawn", with default arguments and options.
