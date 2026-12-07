@@ -15,6 +15,7 @@ v0.986.5 (yyyy-mm-dd)
         - Fix POD coverage for Process::status()
         - All "input" values treated as valid for the given encoding
         - Use a common Sys::Cmd::Error::throw() for user errors
+        - Stringify command arguments (e.g. Path::Tiny) at creation
 
     Packaging/Dependencies:
         - None.

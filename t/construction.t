@@ -105,11 +105,7 @@ subtest 'command list parsing' => sub {
         qr/required initial argument\(s\): cmd/,
         'no command'
     );
-    like(
-        dies { run(undef) },
-        qr/cmd array cannot contain undef elements/,
-        'undefined command'
-    );
+    like( dies { run(undef) }, qr/received 'undef'/, 'undefined command' );
 };
 
 subtest 'multiple option hashrefs' => sub {

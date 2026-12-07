@@ -173,7 +173,10 @@ sub out   { __RO() if @_ > 1; $_[0]{'out'}   // undef }
 sub _build_options {
     my %merged;
     for my $arg (@_) {
-        if ( ref $arg eq 'HASH' ) {
+        if ( not defined $arg ) {
+            throw("Sys::Cmd received 'undef' argument");
+        }
+        elsif ( ref $arg eq 'HASH' ) {
             my %next = %$arg;
             if ( exists $next{cmd} ) {
                 my $cmd = delete $next{cmd};
@@ -186,8 +189,11 @@ sub _build_options {
             }
             %merged = ( %merged, %next );
         }
-        else {
+        elsif ( ref $arg eq 'CODE' ) {
             push @{ $merged{cmd} }, $arg;
+        }
+        else {    # Stringify things like Path::Tiny or other objects
+            push @{ $merged{cmd} }, qq{$arg};
         }
     }
     return \%merged;
@@ -198,7 +204,7 @@ sub _new_from {
     my $opt   = _build_options(@_);
     my $cmd   = $opt->{cmd} // [];
 
-    if ( @$cmd && defined $cmd->[0] && 'CODE' ne ref( $cmd->[0] ) ) {
+    if ( @$cmd && ( defined $cmd->[0] ) && ( 'CODE' ne ref( $cmd->[0] ) ) ) {
         require File::Spec;
         if ( File::Spec->splitdir( $cmd->[0] ) == 1 ) {
             require File::Which;
