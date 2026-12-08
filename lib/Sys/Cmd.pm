@@ -36,7 +36,7 @@ use Exporter::Tidy _map => {
 
 our $VERSION = 'v0.986.5';
 
-### START Class::Inline ### v0.0.1 Fri Nov 27 14:50:26 2026
+### START Class::Inline ### v0.0.1 rev=2e60dd3-dirty
 require Carp;
 our ( @_CLASS, $_FIELDS, %_NEW );
 
@@ -44,11 +44,14 @@ sub new {
     my $class = shift;
     my $CLASS = ref $class || $class;
     $_NEW{$CLASS} //= do {
+        no strict 'refs';
+        my $proxy = $CLASS . '::__CONSTRUCTION';
+        @{"${proxy}::ISA"}     = ($CLASS);
+        *{"${proxy}::DESTROY"} = sub { };
         my ( %seen, @new, @build );
         my @possible = ($CLASS);
         while (@possible) {
             my $c = shift @possible;
-            no strict 'refs';
             push @new,   $c . '::_NEW'  if exists &{ $c . '::_NEW' };
             push @build, $c . '::BUILD' if exists &{ $c . '::BUILD' };
             $seen{$c}++;
@@ -57,10 +60,10 @@ sub new {
             }
             push @possible, grep { not $seen{$_}++ } @{ $c . '::ISA' };
         }
-        [ [ reverse(@new) ], [ reverse(@build) ] ];
+        [ [ reverse(@new) ], [ reverse(@build) ], $proxy ];
     };
     my $self = { @_ ? @_ > 1 ? @_ : %{ $_[0] } : () };
-    bless $self, $CLASS;
+    bless $self, $_NEW{$CLASS}->[2];
     my $attrs = { map { ( $_ => 1 ) } keys %$self };
     map { $self->$_($attrs) } @{ $_NEW{$CLASS}->[0] };
     {
@@ -68,6 +71,7 @@ sub new {
         Carp::carp("Sys::Cmd: unexpected argument '$_'") for keys %$attrs
     }
     map { $self->$_ } @{ $_NEW{$CLASS}->[1] };
+    bless $self, $CLASS if ref $self eq $_NEW{$CLASS}->[2];
     $self;
 }
 

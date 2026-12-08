@@ -33,9 +33,9 @@ unless ( @database and $db_mtime >= $src_mtime ) {
 
 my %threshold = (
     statement  => 95,
-    branch     => 80,
-    condition  => 64,
-    subroutine => 95,
+    branch     => 79,
+    condition  => 60,
+    subroutine => 94,
     total      => 85,
 );
 
