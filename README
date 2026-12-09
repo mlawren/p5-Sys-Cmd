@@ -155,9 +155,9 @@ DESCRIPTION
         @cmd and "\%opts". This is the core mechanism underlying "run".
 
         You can interact with the process object via its cmdline(),
-        stdin(), stdout(), stderr(), close(), wait_child(), exit(),
-        signal(), core() attributes and handles. See Sys::Cmd::Process
-        for details.
+        stdin(), stdout(), stderr(), is_alive(), close(), wait_child(),
+        exit(), signal(), core() attributes and handles. See
+        Sys::Cmd::Process for details.
 
   Template Functions
     When repeatedly calling a command, possibly with only slightly

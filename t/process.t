@@ -265,6 +265,77 @@ PERL
     is( $out, "result=1|0|2|0\n", 'EINTR wait is retried and succeeds' );
 };
 
+subtest 'is_alive after child reaped' => sub {
+    my $proc = fake_process( pid => 7 );
+    $proc->_ret(0);
+
+    ok( !$proc->is_alive, 'reaped process is not alive' );
+    is( $proc->exit, 0, 'reaped exit status is unchanged' );
+};
+
+subtest 'is_alive polls without blocking' => sub {
+    my $program = <<'PERL';
+BEGIN {
+    package Sys::Cmd::Process;
+    use subs 'waitpid';
+    our $calls = 0;
+    *waitpid = sub {
+        $calls++;
+        return 0 if $calls == 1;
+        $? = 0;
+        return $_[0];
+    };
+}
+use Sys::Cmd::TestUtil qw[fake_process];
+my $proc   = fake_process( pid => 7 );
+my $alive1 = $proc->is_alive ? 1 : 0;
+my $ret1   = $proc->has__ret ? 1 : 0;
+my $alive2 = $proc->is_alive ? 1 : 0;
+my $ret2   = $proc->has__ret ? 1 : 0;
+my $alive3 = $proc->is_alive ? 1 : 0;
+print join( '|',
+    $alive1, $ret1, $alive2, $ret2, $alive3,
+    $proc->exit, $proc->wait_child ? 1 : 0,
+    $Sys::Cmd::Process::calls ), "\n";
+PERL
+
+    open my $fh, '-|', $^X,
+      '-I' . File::Spec->catdir( project_root(), 'lib' ),
+      '-I' . File::Spec->catdir( project_root(), 't', 'lib' ), '-e', $program
+      or die "open: $!";
+    my $out = do { local $/; <$fh> };
+    close $fh;
+
+    is( $out, "1|0|0|1|0|0|1|2\n",
+        'liveness poll runs, reaps, then uses the cached status' );
+};
+
+subtest 'is_alive when child was reaped elsewhere' => sub {
+    my $program = <<'PERL';
+use Errno ();
+BEGIN {
+    package Sys::Cmd::Process;
+    use subs 'waitpid';
+    *waitpid = sub { $! = Errno::ECHILD; return -1 };
+}
+use Sys::Cmd::TestUtil qw[fake_process];
+my @warnings;
+local $SIG{__WARN__} = sub { push @warnings, $_[0] };
+my $proc  = fake_process( pid => 7 );
+my $alive = $proc->is_alive ? 1 : 0;
+print join( '|', $alive, $proc->has__ret ? 1 : 0, scalar @warnings ), "\n";
+PERL
+
+    open my $fh, '-|', $^X,
+      '-I' . File::Spec->catdir( project_root(), 'lib' ),
+      '-I' . File::Spec->catdir( project_root(), 't', 'lib' ), '-e', $program
+      or die "open: $!";
+    my $out = do { local $/; <$fh> };
+    close $fh;
+
+    is( $out, "0|0|0\n", 'ECHILD is not alive, not cached, and not warned' );
+};
+
 subtest 'close' => sub {
     my $stderr = File::Temp->new;
     print {$stderr} "uncollected\n";

@@ -15,6 +15,7 @@ on runtime => sub {
     requires 'IO::Handle'      => 0;
     requires 'IO::Select'      => 0;
     requires 'Log::Any'        => 0;
+    requires 'POSIX'           => 0;
     requires 'Proc::FastSpawn' => 0;
 };
 

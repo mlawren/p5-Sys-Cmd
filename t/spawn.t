@@ -37,6 +37,49 @@ subtest 'process handles and status' => sub {
     like( $proc->status, qr/^Terminated/, 'terminated status' );
 };
 
+subtest 'is_alive' => sub {
+    my $proc = spawn( $^X, '-e', 'my $line = <STDIN>; exit 0' );
+
+    ok( $proc->is_alive,  'alive while waiting for input' );
+    ok( !$proc->has__ret, 'poll did not reap a running child' );
+
+    $proc->stdin->close;
+
+    my $deadline = time + 5;
+    my $alive    = 1;
+    while ( $alive && time < $deadline ) {
+        select undef, undef, undef, 0.01;
+        $alive = $proc->is_alive;
+    }
+
+    ok( !$alive,         'not alive after child exits' );
+    ok( $proc->has__ret, 'poll reaped the child' );
+    is( $proc->exit, 0, 'exit collected by poll' );
+    ok( $proc->wait_child, 'wait_child uses collected status' );
+};
+
+subtest 'is_alive after external reap' => sub {
+  SKIP: {
+        skip 'waitpid semantics differ on Win32', 3 if MSWin32;
+
+        my $proc = spawn( $^X, '-e', 'exit 0' );
+        {
+            local $?;
+            waitpid $proc->pid, 0;
+        }
+
+        my @warnings;
+        {
+            local $SIG{__WARN__} = sub { push @warnings, $_[0] };
+            ok( !$proc->is_alive, 'externally reaped child is not alive' );
+        }
+        ok( !$proc->has__ret, 'external reap did not set process state' );
+        is( \@warnings, [], 'no warning when child was reaped elsewhere' );
+
+        $proc->_ret(0);    # Keep DESTROY from trying to reap again
+    }
+};
+
 subtest 'repeated wait_child' => sub {
     my $proc = spawn( $^X, '-e', 'exit 3' );
 

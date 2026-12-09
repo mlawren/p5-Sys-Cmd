@@ -8,6 +8,8 @@ v0.986.5 (yyyy-mm-dd)
 
     New Features:
         - Accept multiple option hashrefs.
+        - Add Sys::Cmd::Process::is_alive() for non-blocking liveness
+          checks. It reaps an exited child and collects its exit status.
 
     Improvements:
         - Detect encoding failures earlier
@@ -19,6 +21,7 @@ v0.986.5 (yyyy-mm-dd)
 
     Packaging/Dependencies:
         - Added debian/ directory for direct deb packaging
+        - Declare the POSIX runtime dependency for WNOHANG.
 
 v0.986.4 (2026-12-04) TRIAL RELEASE
 

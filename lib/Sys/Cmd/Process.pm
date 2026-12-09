@@ -2,8 +2,9 @@ package Sys::Cmd::Process;
 use v5.18;
 use warnings;
 use Carp            qw[];
-use Errno           qw[EINTR];
+use Errno           qw[ECHILD EINTR];
 use Log::Any        qw[$log];
+use POSIX           qw[WNOHANG];
 use Sys::Cmd::Error qw[throw];
 
 our $VERSION = 'v0.986.5';
@@ -226,9 +227,22 @@ sub close {
 }
 
 sub wait_child {
+    my $self  = shift;
+    my $state = $self->_wait_child(0);
+    return 0 if $state ne 'reaped';
+    return not( $self->exit or $self->signal );
+}
+
+sub is_alive {
     my $self = shift;
-    my $pid  = $self->pid;
-    return not( $self->exit or $self->signal ) if $self->has__ret;
+    return 0 if $self->has__ret;
+    return $self->_wait_child(WNOHANG) eq 'running';
+}
+
+sub _wait_child {
+    my ( $self, $flags ) = @_;
+    my $pid = $self->pid;
+    return 'reaped' if $self->has__ret;
 
     my $ret = -1;    # default means: bad execution for some reasons
 
@@ -237,10 +251,16 @@ sub wait_child {
 
     my $reaped;
     do {
-        $reaped = waitpid $pid, 0;
+        $reaped = waitpid $pid, $flags;
     } while ( $reaped == -1 && $! == EINTR );
 
-    if ( $reaped != $pid ) {
+    if ( $reaped == 0 ) {
+        return 'running';
+    }
+    elsif ( ( $flags & WNOHANG ) && $reaped == -1 && $! == ECHILD ) {
+        return 'unknown';
+    }
+    elsif ( $reaped != $pid ) {
         warn
           sprintf( 'Could not reap child process %d (waitpid returned: %d): %s',
             $pid, $reaped, $! );
@@ -305,7 +325,7 @@ sub wait_child {
         }
     );
 
-    not( $self->exit or $self->signal );
+    return 'reaped';
 }
 
 sub DESTROY {
@@ -389,6 +409,29 @@ call getline() etc methods on it.
 
 =back
 
+Process liveness can be checked without blocking:
+
+=over
+
+=item is_alive() -> $bool
+
+Returns true if the child process is still running. This uses a
+non-blocking L<waitpid|http://perldoc.perl.org/functions/waitpid.html>
+with C<WNOHANG>. If the child has already exited then this collects the
+exit status the same as C<wait_child()> (see below).
+
+=back
+
+Note that a successful liveness check is only a snapshot; the child can
+exit immediately afterwards. Checking liveness is not a substitute for
+reading the C<stdout()> and C<stderr()> handles: a child blocked
+writing to a full pipe is still alive, and an exited child may have
+left output unread.
+
+If the child was already reaped elsewhere, such as by a C<SIGCHLD>
+handler, C<is_alive()> returns false without changing the stored
+process state.
+
 There is one (read/write) attribute that holds a description of the
 process state:
 
@@ -432,8 +475,8 @@ interrupted by a signal are retried.
 
 =back
 
-After C<wait_child> has been called the following attributes are also
-valid:
+After C<wait_child()> or C<is_alive()> call returning false, the
+following attributes are also valid:
 
 =over
 

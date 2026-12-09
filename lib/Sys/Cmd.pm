@@ -733,9 +733,9 @@ Return an object representing the process running according to C<@cmd>
 and C<\%opts>. This is the core mechanism underlying C<run>.
 
 You can interact with the process object via its C<cmdline()>,
-C<stdin()>, C<stdout()>, C<stderr()>, C<close()>, C<wait_child()>,
-C<exit()>, C<signal()>, C<core()> attributes and handles. See
-L<Sys::Cmd::Process> for details.
+C<stdin()>, C<stdout()>, C<stderr()>, C<is_alive()>, C<close()>,
+C<wait_child()>, C<exit()>, C<signal()>, C<core()> attributes and
+handles. See L<Sys::Cmd::Process> for details.
 
 =back
 
