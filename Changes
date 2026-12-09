@@ -1,7 +1,7 @@
 v0.986.5 (yyyy-mm-dd)
 
     API / Behaviour Changes:
-        - None.
+        - Reject invalid Process pid values at construction
 
     Bug Fixes:
         - None.

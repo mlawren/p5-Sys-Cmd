@@ -66,6 +66,9 @@ sub _NEW {
     $_[0]{'cmd'} = eval { $_FIELDS->{'cmd'}->{'isa'}->( $_[0]{'cmd'} ) };
     delete $_[0]{'cmd'} || Carp::confess( 'Sys::Cmd::Process cmd: ' . $@ )
       if $@;
+    $_[0]{'pid'} = eval { $_FIELDS->{'pid'}->{'isa'}->( $_[0]{'pid'} ) };
+    delete $_[0]{'pid'} || Carp::confess( 'Sys::Cmd::Process pid: ' . $@ )
+      if $@;
     map { delete $_[1]->{$_} } 'cmd', 'pid', 'status', 'stderr', 'stdin',
       'stdout';
 }
@@ -132,7 +135,13 @@ sub stdout { __RO() if @_ > 1; $_[0]{'stdout'} // undef }
         required => 1,
     },
     pid => {
-        is       => 'ro',
+        is  => 'ro',
+        isa => sub {
+            my $pid = $_[0];
+            ( defined $pid && $pid =~ /\A[1-9][0-9]*\z/ )
+              || throw('pid must be int>0');
+            $pid + 0;
+        },
         required => 1,
     },
     stdin => {
@@ -207,7 +216,7 @@ sub close {
         my $fh = $self->$h or next;
         $fh->opened        or next;
         if ( $h eq 'stderr' ) {
-            warn sprintf( '[%d] uncollected stderr: %s', $self->pid // -1, $_ )
+            warn sprintf( '[%d] uncollected stderr: %s', $self->pid, $_ )
               for $self->stderr->getlines;
         }
         $fh->close || Carp::carp "error closing $h: $!";
@@ -218,49 +227,46 @@ sub close {
 
 sub wait_child {
     my $self = shift;
-    my $pid  = $self->pid // return;
+    my $pid  = $self->pid;
     return not( $self->exit or $self->signal ) if $self->has__ret;
 
     my $ret = -1;    # default means: bad execution for some reasons
 
-    if ( $pid > 0 ) {
+    local $?;
+    local $!;
 
-        local $?;
-        local $!;
+    my $reaped;
+    do {
+        $reaped = waitpid $pid, 0;
+    } while ( $reaped == -1 && $! == EINTR );
 
-        my $reaped;
-        do {
-            $reaped = waitpid $pid, 0;
-        } while ( $reaped == -1 && $! == EINTR );
+    if ( $reaped != $pid ) {
+        warn
+          sprintf( 'Could not reap child process %d (waitpid returned: %d): %s',
+            $pid, $reaped, $! );
+    }
+    elsif ( $? == -1 ) {
 
-        if ( $reaped != $pid ) {
-            warn sprintf(
-                'Could not reap child process %d (waitpid returned: %d): %s',
-                $pid, $reaped, $! );
-        }
-        elsif ( $? == -1 ) {
-
-            # So waitpid returned a PID but then sets $? to this
-            # strange value? (Strange in that tests randomly show it to
-            # be invalid.) Most likely a perl bug; I think that waitpid
-            # got interrupted and when it restarts/resumes the status
-            # is lost.
-            #
-            # See http://www.perlmonks.org/?node_id=641620 for a
-            # possibly related discussion.
-            #
-            # However, since I localised $? and $! above I haven't seen
-            # this problem again, so I hope that is a good enough work
-            # around. Lets warn any way so that we know when something
-            # dodgy is going on.
-            warn __PACKAGE__
-              . ' received invalid child exit status for pid '
-              . $pid
-              . ' Treating as a failed wait';
-        }
-        else {
-            $ret = $?;
-        }
+        # So waitpid returned a PID but then sets $? to this
+        # strange value? (Strange in that tests randomly show it to
+        # be invalid.) Most likely a perl bug; I think that waitpid
+        # got interrupted and when it restarts/resumes the status
+        # is lost.
+        #
+        # See http://www.perlmonks.org/?node_id=641620 for a
+        # possibly related discussion.
+        #
+        # However, since I localised $? and $! above I haven't seen
+        # this problem again, so I hope that is a good enough work
+        # around. Lets warn any way so that we know when something
+        # dodgy is going on.
+        warn __PACKAGE__
+          . ' received invalid child exit status for pid '
+          . $pid
+          . ' Treating as a failed wait';
+    }
+    else {
+        $ret = $?;
     }
 
     $self->_ret($ret);

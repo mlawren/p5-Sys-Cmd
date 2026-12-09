@@ -33,7 +33,7 @@ sub fake_process {
 
     return Sys::Cmd::Process->new(
         cmd    => $args{cmd} // ['fake-command'],
-        pid    => exists $args{pid} ? $args{pid} : 0,
+        pid    => $args{pid},
         stdin  => $args{stdin}  // IO::Handle->new,
         stdout => $args{stdout} // IO::Handle->new,
         stderr => $args{stderr} // IO::Handle->new,
