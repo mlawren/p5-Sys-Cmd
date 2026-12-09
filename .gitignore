@@ -1,5 +1,9 @@
 blib/
 cover_db/
+debian/.debhelper/
+debian/debhelper-build-stamp
+debian/files
+debian/libsys-cmd*
 .direnv
 extlib/
 LICENSE

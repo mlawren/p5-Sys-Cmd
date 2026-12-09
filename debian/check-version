@@ -1,0 +1,38 @@
+#!/usr/bin/perl
+use strict;
+use warnings;
+
+use Dpkg::Version;
+
+open my $changelog, '-|', 'dpkg-parsechangelog', '-S', 'Version'
+  or die "cannot run dpkg-parsechangelog: $!\n";
+my $deb_version = <$changelog>;
+close $changelog or die "dpkg-parsechangelog failed\n";
+chomp $deb_version;
+
+die "debian/changelog has no version\n"
+  unless defined $deb_version && length $deb_version;
+
+my $expected = Dpkg::Version->new($deb_version)->version;
+
+open my $makefile, '<', 'Makefile.PL' or die "cannot read Makefile.PL: $!\n";
+my $make_version;
+while ( my $line = <$makefile> ) {
+    if ( $line =~ /^\s*VERSION\s*=>\s*(['"])(v?[^'"]+)\1/ ) {
+        $make_version = $2;
+        last;
+    }
+}
+close $makefile;
+
+die "cannot find VERSION in Makefile.PL\n" unless defined $make_version;
+
+$make_version =~ s/^v//;
+
+if ( $make_version ne $expected ) {
+    print STDERR "Version mismatch: Makefile.PL is $make_version, "
+      . "debian/changelog is $expected\n";
+    exit 1;
+}
+
+exit 0;

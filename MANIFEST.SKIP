@@ -3,6 +3,10 @@
 blib/
 build-stamp
 cover_db/
+debian/.debhelper/
+debian/debhelper-build-stamp
+debian/files
+debian/libsys-cmd
 extlib/
 install-stamp
 Makefile$

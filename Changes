@@ -18,7 +18,7 @@ v0.986.5 (yyyy-mm-dd)
         - Stringify command arguments (e.g. Path::Tiny) at creation
 
     Packaging/Dependencies:
-        - None.
+        - Added debian/ directory for direct deb packaging
 
 v0.986.4 (2026-12-04) TRIAL RELEASE
 
