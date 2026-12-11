@@ -5,8 +5,9 @@ use warnings;
 
 use Carp            qw[];
 use Cwd             qw[getcwd];
-use Encode::Locale  qw[$ENCODING_LOCALE];      # Also Creates the 'locale' alias
-use Encode          qw[encode resolve_alias];
+use Encode::Locale  qw[$ENCODING_LOCALE];    # Also Creates the 'locale' alias
+use Encode          qw[decode encode resolve_alias];
+use Errno           qw[EINTR];
 use IO::Handle      qw[];
 use Proc::FastSpawn qw[];
 use Sys::Cmd::Error qw[throw];
@@ -385,7 +386,10 @@ sub _fork {
 
 sub _spawn {
     my $self = shift;
-    my $dir  = $self->dir;
+
+    # _run() passes ':raw' so it can use sysread()/syswrite().
+    my $layer = shift // ':encoding(' . $self->encoding . ')';
+    my $dir   = $self->dir;
     my $cwd;
 
     if ( defined $dir ) {
@@ -427,10 +431,9 @@ sub _spawn {
     die $restore_err                     if defined $restore_err;
     die $err                             if $err;
 
-    my $enc = ':encoding(' . $self->encoding . ')';
-    binmode( $proc->stdin,  $enc ) or warn "binmode stdin: $!";
-    binmode( $proc->stdout, $enc ) or warn "binmode stdout: $!";
-    binmode( $proc->stderr, $enc ) or warn "binmode stderr: $!";
+    binmode( $proc->stdin,  $layer ) or warn "binmode stdin: $!";
+    binmode( $proc->stdout, $layer ) or warn "binmode stdout: $!";
+    binmode( $proc->stderr, $layer ) or warn "binmode stderr: $!";
 
     $proc->stdin->autoflush(1);
 
@@ -456,7 +459,8 @@ sub _write_input {
 
 sub _run {
     my $self   = shift;
-    my $proc   = $self->_spawn;
+    my $enc    = $self->encoding;
+    my $proc   = $self->_spawn(':raw');
     my $stderr = $proc->stderr;
     my $stdout = $proc->stdout;
     my $stdin  = $proc->stdin;
@@ -469,10 +473,8 @@ sub _run {
 
     if ( defined( my $input = $self->input ) ) {
         my @parts = 'ARRAY' eq ref $input ? @$input : ($input);
-        my $enc   = $self->encoding;
         $bytes = encode( $enc, join( '', @parts ), Encode::FB_CROAK );
         if ( length $bytes ) {
-            binmode( $stdin, ':raw' ) or warn "binmode stdin: $!";
             $write->add($stdin);
         }
         else {
@@ -483,8 +485,7 @@ sub _run {
         $stdin->close;
     }
 
-    my @err;
-    my @out;
+    my ( $out_bytes, $err_bytes ) = ( '', '' );
     local $SIG{PIPE} =
       sub { warn "Broken pipe when writing to:" . $proc->cmdline };
 
@@ -508,41 +509,49 @@ sub _run {
         }
 
         for my $fh (@$ready_read) {
-            my $dest = $fh == $stdout ? \@out : \@err;
-            if ( defined( my $line = <$fh> ) ) {
-                push @$dest, $line;
-            }
-            else {
+            my $got = sysread( $fh, my $buf, 65_536 );
+            if ( !defined $got ) {
+                next if $! == EINTR;
+                warn "sysread: $!";
                 $read->remove($fh);
                 $fh->close;
+                next;
             }
+            if ( !$got ) {
+                $read->remove($fh);
+                $fh->close;
+                next;
+            }
+            if   ( $fh == $stdout ) { $out_bytes .= $buf }
+            else                    { $err_bytes .= $buf }
         }
     }
 
-    $stdin->close;
-    my $ok = $proc->wait_child;
+    my $out_text = decode( $enc, $out_bytes );
+    my $err_text = decode( $enc, $err_bytes );
+    my $ok       = $proc->wait_child;
 
     if ( my $ref = $self->exit ) {
         $$ref = $proc->exit;
     }
     elsif ( !$ok ) {
-        throw( join( '', @err ) . $proc->status );
+        throw( $err_text . $proc->status );
     }
 
     if ( my $ref = $self->err ) {
-        $$ref = join '', @err;
+        $$ref = $err_text;
     }
-    elsif (@err) {
+    elsif ( length $err_text ) {
         local @Carp::CARP_NOT = (__PACKAGE__);
-        Carp::carp @err;
+        Carp::carp split /(?<=\n)/, $err_text;
     }
 
     if ( my $ref = $self->out ) {
-        $$ref = join '', @out;
+        $$ref = $out_text;
     }
     elsif ( defined( my $wa = wantarray ) ) {
-        return @out if $wa;
-        return join( '', @out );
+        return split( /(?<=\n)/, $out_text ) if $wa;
+        return $out_text;
     }
 }
 
