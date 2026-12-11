@@ -479,6 +479,9 @@ sub _run {
             $stdin->close;
         }
     }
+    else {
+        $stdin->close;
+    }
 
     my @err;
     my @out;

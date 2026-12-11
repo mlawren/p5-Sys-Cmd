@@ -4,7 +4,8 @@ v0.986.5 (yyyy-mm-dd)
         - Reject invalid Process pid values at construction
 
     Bug Fixes:
-        - None.
+        - Added a missing early stdin->close() in run(). No behaviour
+          or test impacts.
 
     New Features:
         - Accept multiple option hashrefs.
