@@ -194,7 +194,8 @@ sub stdout { __RO() if @_ > 1; $_[0]{'stdout'} // undef }
 
 sub BUILD {
     my $self = shift;
-    $log->info( $self->status, { cmd => $self->cmd, pid => $self->pid } );
+    $log->info( $self->status,
+        { cmd => $self->cmd, pid => $self->pid, pppid => $$ } );
 
 }
 

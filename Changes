@@ -21,6 +21,7 @@ v0.986.5 (yyyy-mm-dd)
         - All "input" values treated as valid for the given encoding
         - Use a common Sys::Cmd::Error::throw() for user errors
         - Stringify command arguments (e.g. Path::Tiny) at creation
+        - Include parent PID in log info
 
     Packaging/Dependencies:
         - Added debian/ directory for direct deb packaging
