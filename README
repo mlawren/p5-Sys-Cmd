@@ -159,16 +159,23 @@ DESCRIPTION
         exit(), signal(), core() attributes and handles. See
         Sys::Cmd::Process for details.
 
-  Template Functions
-    When repeatedly calling a command, possibly with only slightly
-    different arguments or environments, a kind of "templating"
-    mechanism can be useful, to avoid repeating full configuration
-    values and wearing a path lookup penalty each call.
+  Templates
+    Sometime you need to run multiple commands with the same
+    environment, working directory or arguments. The following
+    "templating" mechanisms are available to avoid repeating full
+    configuration values and path lookups.
 
-    runsub( @cmd, [\%opt ...] ) -> CODEref
+    runsub( [ @cmd, \%opt ...] ) -> CODEref
         Returns a subroutine reference representing a *future* command
         to be executed in the style of "run", with default arguments and
-        options. When called, additional arguments and options are
+        options.
+
+            use Sys::Cmd 'runsub';
+            my $in_tmp = runsub({dir => '/tmp'});
+            $in_tmp->('mkdir', 'this');
+            $in_tmp->('ls', 'this');
+
+        When the ref is called, additional arguments and options are
         *merged*:
 
             use Sys::Cmd 'runsub';
@@ -191,7 +198,7 @@ DESCRIPTION
                 }
             ));
 
-    spawnsub( @cmd, [\%opt ...] ) -> CODEref
+    spawnsub( [ @cmd, \%opt ...] ) -> CODEref
         Returns a subroutine reference representing a *future* process
         to be created in the style of "spawn", with default arguments
         and options. When called, additional arguments and options are

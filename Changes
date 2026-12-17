@@ -22,6 +22,7 @@ v0.986.5 (yyyy-mm-dd)
         - Use a common Sys::Cmd::Error::throw() for user errors
         - Stringify command arguments (e.g. Path::Tiny) at creation
         - Include parent PID in log info
+        - Allow environment-only (no command) runsub/spawnsub
 
     Packaging/Dependencies:
         - Added debian/ directory for direct deb packaging

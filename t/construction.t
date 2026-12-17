@@ -4,8 +4,8 @@ use warnings;
 
 use lib 't/lib';
 
-use Encode::Locale     qw[$ENCODING_LOCALE];
-use Sys::Cmd           qw[run];
+use Encode::Locale qw[$ENCODING_LOCALE];
+use Sys::Cmd;
 use Sys::Cmd::TestUtil qw[info_cmd temp_dir];
 use Test2::V0;
 
@@ -42,7 +42,7 @@ subtest 'new with all options' => sub {
 };
 
 subtest 'new defaults' => sub {
-    my $cmd = Sys::Cmd->new( cmd => [$perl] );
+    my $cmd = Sys::Cmd->new();
 
     is( $cmd->dir,      undef,            'dir' );
     is( $cmd->env,      undef,            'env' );
@@ -63,19 +63,9 @@ subtest 'coderef command' => sub {
 
 subtest 'invalid constructor arguments' => sub {
     like(
-        dies { Sys::Cmd->new() },
-        qr/required initial argument\(s\): cmd/,
-        'missing cmd'
-    );
-    like(
         dies { Sys::Cmd->new( cmd => undef ) },
         qr/cmd must be ARRAYREF/,
         'undefined cmd'
-    );
-    like(
-        dies { Sys::Cmd->new( cmd => [] ) },
-        qr/Missing cmd elements/,
-        'empty cmd'
     );
     like(
         dies { Sys::Cmd->new( cmd => [ $perl, undef ] ) },
@@ -97,30 +87,6 @@ subtest 'invalid constructor arguments' => sub {
         qr/Unknown Encoding/,
         'unknown encoding'
     );
-};
-
-subtest 'command list parsing' => sub {
-    like(
-        dies { run() },
-        qr/required initial argument\(s\): cmd/,
-        'no command'
-    );
-    like( dies { run(undef) }, qr/received 'undef'/, 'undefined command' );
-};
-
-subtest 'multiple option hashrefs' => sub {
-    my $out = run(
-        $perl,
-        '-e',
-        'print $ENV{A}, ":", $ENV{B}, ":", <STDIN>',
-        { env   => { A => 'one' } },
-        { env   => { A => 'override', B => 'two' }, input => 'first' },
-        { input => 'second' },
-    );
-    is( $out, 'override:two:second', 'options merged in order' );
-
-    is( run( $perl, '-e', 'print "ok"', {}, {} ),
-        'ok', 'empty option hashrefs are allowed' );
 };
 
 subtest 'unexpected options' => sub {

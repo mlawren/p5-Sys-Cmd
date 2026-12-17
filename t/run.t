@@ -11,8 +11,33 @@ use Sys::Cmd::TestUtil qw[info_cmd no_utf8];
 use Test2::V0;
 
 my @info    = info_cmd();
+my $perl    = $info[0];
 my $no_utf8 = no_utf8();
 my $errstr  = 'Parachute Please!' . ( $no_utf8 ? '' : ' ✈️' );
+
+subtest 'command list parsing' => sub {
+    like( dies { run() }, qr/Require non-zero length \@cmd/, 'no command' );
+    like(
+        dies { run(undef) },
+        qr/arguments must be defined/,
+        'undefined command'
+    );
+};
+
+subtest 'multiple option hashrefs' => sub {
+    my $out = run(
+        $perl,
+        '-e',
+        'print $ENV{A}, ":", $ENV{B}, ":", <STDIN>',
+        { env   => { A => 'one' } },
+        { env   => { A => 'override', B => 'two' }, input => 'first' },
+        { input => 'second' },
+    );
+    is( $out, 'override:two:second', 'options merged in order' );
+
+    is( run( $perl, '-e', 'print "ok"', {}, {} ),
+        'ok', 'empty option hashrefs are allowed' );
+};
 
 subtest 'return values' => sub {
     my $out = run(@info);

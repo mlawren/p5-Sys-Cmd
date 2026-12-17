@@ -9,7 +9,7 @@ use Sys::Cmd::Error qw[throw];
 
 our $VERSION = 'v0.986.5';
 
-### START Class::Inline ### v0.0.2 rev=main-v0.0.1-5-gd11586a
+### START Class::Inline ### v0.0.2 rev=main-v0.0.1-5-gd11586a-dirty
 require Carp;
 our ( @_CLASS, $_FIELDS, %_NEW );
 

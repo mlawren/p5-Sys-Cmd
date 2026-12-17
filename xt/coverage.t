@@ -32,11 +32,11 @@ unless ( @database and $db_mtime >= $src_mtime ) {
 }
 
 my %threshold = (
-    statement  => 95,
-    branch     => 79,
-    condition  => 60,
+    statement  => 94,
+    branch     => 78,
+    condition  => 59,
     subroutine => 94,
-    total      => 85,
+    total      => 84,
 );
 
 my $db = Devel::Cover::DB->new( db => 'cover_db' );

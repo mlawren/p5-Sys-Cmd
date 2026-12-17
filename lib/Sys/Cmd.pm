@@ -1,6 +1,7 @@
 package Sys::Cmd;
 use v5.18;
 
+use feature 'state';
 use warnings;
 
 use Carp            qw[];
@@ -13,31 +14,21 @@ use Proc::FastSpawn qw[];
 use Sys::Cmd::Error qw[throw];
 use Sys::Cmd::Process;
 use Exporter::Tidy _map => {
-    run   => sub { Sys::Cmd->_new_from(@_)->_run },
-    spawn => sub {
-        my $cmd  = Sys::Cmd->_new_from(@_);
-        my $proc = $cmd->_spawn;
-        $cmd->_write_input($proc);
-        return $proc;
-    },
+    run    => sub { Sys::Cmd->run(@_) },
+    spawn  => sub { Sys::Cmd->spawn(@_) },
     runsub => sub {
-        my $cmd = Sys::Cmd->_new_from(@_);
-        sub { @_ ? $cmd->_merge_with(@_)->_run : $cmd->_run }
+        my $cmd = Sys::Cmd->_syscmd(@_);
+        sub { $cmd->run(@_) }
     },
     spawnsub => sub {
-        my $cmd = Sys::Cmd->_new_from(@_);
-        sub {
-            my $this = @_ ? $cmd->_merge_with(@_) : $cmd;
-            my $proc = $this->_spawn;
-            $this->_write_input($proc);
-            return $proc;
-        }
+        my $cmd = Sys::Cmd->_syscmd(@_);
+        sub { $cmd->spawn(@_) }
     },
 };
 
 our $VERSION = 'v0.986.5';
 
-### START Class::Inline ### v0.0.2 rev=main-v0.0.1-5-gd11586a
+### START Class::Inline ### v0.0.2 rev=main-v0.0.1-5-gd11586a-dirty
 require Carp;
 our ( @_CLASS, $_FIELDS, %_NEW );
 
@@ -81,11 +72,8 @@ sub _NEW {
         $_FIELDS = { @_CLASS > 1 ? @_CLASS : %{ $_CLASS[0] || {} } };
         $_FIELDS = $_FIELDS->{'FIELDS'} if exists $_FIELDS->{'FIELDS'};
     };
-    if ( my @missing = grep { not exists $_[0]->{$_} } 'cmd' ) {
-        Carp::croak( 'Sys::Cmd required initial argument(s): '
-              . join( ', ', @missing ) );
-    }
-    $_[0]{'cmd'} = eval { $_FIELDS->{'cmd'}->{'isa'}->( $_[0]{'cmd'} ) };
+    $_[0]{'cmd'} = eval { $_FIELDS->{'cmd'}->{'isa'}->( $_[0]{'cmd'} ) }
+      if exists $_[0]{'cmd'};
     delete $_[0]{'cmd'} || Carp::confess( 'Sys::Cmd cmd: ' . $@ ) if $@;
     $_[0]{'dir'} = eval { $_FIELDS->{'dir'}->{'isa'}->( $_[0]{'dir'} ) }
       if exists $_[0]{'dir'};
@@ -141,12 +129,12 @@ sub out   { __RO() if @_ > 1; $_[0]{'out'}   // undef }
             }
             $_[0];
         },
-        required => 1,
     },
     _coderef => {
         default => sub {
-            my $c = $_[0]->cmd->[0];
-            ref($c) eq 'CODE' ? $c : undef;
+            my $c = $_[0]->cmd // return;
+            @$c or return;
+            ref( $c->[0] ) eq 'CODE' ? $c->[0] : undef;
         },
     },
     encoding => {
@@ -175,64 +163,71 @@ sub out   { __RO() if @_ > 1; $_[0]{'out'}   // undef }
     exit  => {},
   };
 
-sub _build_options {
-    my %merged;
+sub _syscmd {
+    my $proto  = shift;
+    my $class  = __PACKAGE__;
+    my %merged = ();
+
+    if ( my $ref = ref $proto ) {
+        $class  = $ref;
+        %merged = %$proto;
+    }
+
     for my $arg (@_) {
         if ( not defined $arg ) {
-            throw("Sys::Cmd received 'undef' argument");
+            throw('arguments must be defined');
         }
         elsif ( ref $arg eq 'HASH' ) {
             my %next = %$arg;
             if ( exists $next{cmd} ) {
-                my $cmd = delete $next{cmd};
+                my $cmd = delete $next{cmd} // throw("cmd must be defined");
                 ref $cmd eq 'ARRAY' || throw("cmd must be ARRAYREF");
-                push @{ $merged{cmd} }, @$cmd;
+                throw('arguments must be defined')
+                  for grep { not defined } @$cmd;
+                $next{cmd} = [ @{ $merged{cmd} // [] }, map { qq{$_} } @$cmd ];
             }
             if ( exists $next{env} ) {
-                ref $next{env} eq 'HASH' || throw("env must be HASHREF");
-                $next{env} = { %{ $merged{env} // {} }, %{ $next{env} } };
+                my $env = delete $next{env} // throw("env must be defined");
+                ref $env eq 'HASH' || throw("env must be HASHREF");
+                $next{env} = { %{ $merged{env} // {} }, %$env };
             }
             %merged = ( %merged, %next );
         }
         elsif ( ref $arg eq 'CODE' ) {
-            push @{ $merged{cmd} }, $arg;
+            $merged{cmd} = [ @{ $merged{cmd} // [] }, $arg ];
         }
         else {    # Stringify things like Path::Tiny or other objects
-            push @{ $merged{cmd} }, qq{$arg};
+            $merged{cmd} = [ @{ $merged{cmd} // [] }, qq{$arg} ];
         }
     }
-    return \%merged;
-}
 
-sub _new_from {
-    my $class = shift;
-    my $opt   = _build_options(@_);
-    my $cmd   = $opt->{cmd} // [];
+    my $cmd = $merged{cmd} // [];
+    state %which;
 
-    if ( @$cmd && ( defined $cmd->[0] ) && ( 'CODE' ne ref( $cmd->[0] ) ) ) {
+    if (   @$cmd
+        && ( not exists $which{ $cmd->[0] } )
+        && ( 'CODE' ne ref $cmd->[0] ) )
+    {
+        my $cmd0 = $cmd->[0];
         require File::Spec;
         if ( File::Spec->splitdir( $cmd->[0] ) == 1 ) {
             require File::Which;
             $cmd->[0] = File::Which::which( $cmd->[0] )
-              || throw( 'command not found: ' . $cmd->[0] );
+              || throw( 'command not found: ' . $cmd0 );
         }
 
         if ( !-x $cmd->[0] ) {
             throw( 'command not executable: ' . $cmd->[0] );
         }
 
-        $cmd->[0] = "$cmd->[0]" if ref $cmd->[0];    # Clear out Path::Tiny
+        $which{$cmd0}++;
     }
-    $class->new($opt);
-}
-
-sub _merge_with {
-    my $self = shift;
-    Sys::Cmd->new( _build_options( {%$self}, @_ ) );
+    return $class->new(%merged);
 }
 
 sub _fastspawn {
     my $self = shift;
+    $self->cmd // throw('Require non-zero length @cmd');
 
     # Convert command line
     my $enc = $self->encoding;
@@ -316,6 +311,9 @@ sub _fastspawn {
 
 sub _fork {
     my $self = shift;
+    $self->cmd // throw('Require non-zero length @cmd');
+    my @args = @{ $self->cmd };
+
     my ( $stdin, $stdout, $stderr ) =
       ( IO::Handle->new, IO::Handle->new, IO::Handle->new, );
 
@@ -375,7 +373,6 @@ sub _fork {
       $child_out,
       $child_err;
 
-    my @args = @{ $self->cmd };
     my $code = shift @args;
     $code->(@args);
     _exit(0);
@@ -553,6 +550,19 @@ sub _run {
         return split( /(?<=\n)/, $out_text ) if $wa;
         return $out_text;
     }
+}
+
+sub run {
+    my $self = shift;
+    $self->_syscmd(@_)->_run();
+}
+
+sub spawn {
+    my $self = shift;
+    my $cmd  = $self->_syscmd(@_);
+    my $proc = $cmd->_spawn();
+    $cmd->_write_input($proc);
+    return $proc;
 }
 
 1;
@@ -751,20 +761,26 @@ handles. See L<Sys::Cmd::Process> for details.
 
 =back
 
-=head2 Template Functions
+=head2 Templates
 
-When repeatedly calling a command, possibly with only slightly
-different arguments or environments, a kind of "templating" mechanism
-can be useful, to avoid repeating full configuration values and wearing
-a path lookup penalty each call.
+Sometime you need to run multiple commands with the same environment,
+working directory or arguments. The following "templating" mechanisms
+are available to avoid repeating full configuration values and path
+lookups.
 
 =over
 
-=item runsub( @cmd, [\%opt ...] ) -> CODEref
+=item runsub( [ @cmd, \%opt ...] ) -> CODEref
 
 Returns a subroutine reference representing a I<future> command to be
 executed in the style of "run", with default arguments and options.
-When called, additional arguments and options are I<merged>:
+
+    use Sys::Cmd 'runsub';
+    my $in_tmp = runsub({dir => '/tmp'});
+    $in_tmp->('mkdir', 'this');
+    $in_tmp->('ls', 'this');
+
+When the ref is called, additional arguments and options are I<merged>:
 
     use Sys::Cmd 'runsub';
     my $git = runsub(
@@ -786,7 +802,7 @@ When called, additional arguments and options are I<merged>:
         }
     ));
 
-=item spawnsub( @cmd, [\%opt ...] ) -> CODEref
+=item spawnsub( [ @cmd, \%opt ...] ) -> CODEref
 
 Returns a subroutine reference representing a I<future> process to be
 created in the style of "spawn", with default arguments and options.
