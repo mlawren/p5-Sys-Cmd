@@ -37,7 +37,7 @@ use Exporter::Tidy _map => {
 
 our $VERSION = 'v0.986.5';
 
-### START Class::Inline ### v0.0.1 rev=2e60dd3-dirty
+### START Class::Inline ### v0.0.2 rev=main-v0.0.1-5-gd11586a
 require Carp;
 our ( @_CLASS, $_FIELDS, %_NEW );
 
@@ -78,7 +78,7 @@ sub new {
 
 sub _NEW {
     CORE::state $fix_FIELDS = do {
-        $_FIELDS = { @_CLASS > 1 ? @_CLASS : %{ $_CLASS[0] } };
+        $_FIELDS = { @_CLASS > 1 ? @_CLASS : %{ $_CLASS[0] || {} } };
         $_FIELDS = $_FIELDS->{'FIELDS'} if exists $_FIELDS->{'FIELDS'};
     };
     if ( my @missing = grep { not exists $_[0]->{$_} } 'cmd' ) {
