@@ -26,6 +26,7 @@ v0.986.5 (yyyy-mm-dd)
         - Stop run() from logging twice per process
         - Move path lookup into Sys::Cmd constructor
         - tests: cover invalid cmd/env arguments
+        - Log at level 'debug' instead of 'info' or 'warning'
 
     Packaging/Dependencies:
         - Added debian/ directory for direct deb packaging

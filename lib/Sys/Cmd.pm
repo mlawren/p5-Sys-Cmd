@@ -426,23 +426,6 @@ sub _spawn {
     $proc;
 }
 
-sub _write_input {
-    my ( $self, $proc ) = @_;
-    return unless defined( my $input = $self->input );
-
-    local $SIG{PIPE} =
-      sub { warn "Broken pipe when writing to:" . $proc->cmdline };
-
-    if ( 'ARRAY' eq ref $input ) {
-        $proc->stdin->print(@$input) if @$input;
-    }
-    elsif ( length $input ) {
-        $proc->stdin->print($input);
-    }
-
-    $proc->stdin->close;
-}
-
 sub _run {
     my $self   = shift;
     my $enc    = $self->encoding;
@@ -518,14 +501,14 @@ sub _run {
     my $ok       = $proc->wait_child;
 
     if ( $proc->signal != 0 ) {
-        $log->warn( 'signal:' . $proc->signal . ' core:' . $proc->core,
+        $log->debug( 'signal:' . $proc->signal . ' core:' . $proc->core,
             @{ $proc->cmd } );
     }
     elsif ( $proc->exit != 0 ) {
-        $log->warn( 'exit:' . $proc->exit, @{ $proc->cmd } );
+        $log->debug( 'exit:' . $proc->exit, @{ $proc->cmd } );
     }
     else {
-        $log->info( 'exit:' . $proc->exit, @{ $proc->cmd } );
+        $log->debug( 'exit:' . $proc->exit, @{ $proc->cmd } );
     }
 
     if ( my $ref = $self->exit ) {
@@ -561,9 +544,22 @@ sub spawn {
     my $self = shift;
     my $cmd  = $self->_syscmd(@_);
     my $proc = $cmd->_spawn();
-    $cmd->_write_input($proc);
-    $log->info( $proc->status,
+    $log->debug( $proc->status,
         { cmd => $proc->cmd, pid => $proc->pid, pppid => $$ } );
+
+    if ( defined( my $input = $cmd->input ) ) {
+        local $SIG{PIPE} =
+          sub { warn "Broken pipe when writing to:" . $cmd->cmdline };
+
+        if ( 'ARRAY' eq ref $input ) {
+            $proc->stdin->print(@$input) if @$input;
+        }
+        elsif ( length $input ) {
+            $proc->stdin->print($input);
+        }
+
+        $proc->stdin->close;
+    }
 
     return $proc;
 }
