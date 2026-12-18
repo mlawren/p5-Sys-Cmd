@@ -23,6 +23,7 @@ v0.986.5 (yyyy-mm-dd)
         - Stringify command arguments (e.g. Path::Tiny) at creation
         - Include parent PID in log info
         - Allow environment-only (no command) runsub/spawnsub
+        - Stop run() from logging twice per process
 
     Packaging/Dependencies:
         - Added debian/ directory for direct deb packaging

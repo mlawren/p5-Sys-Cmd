@@ -3,7 +3,6 @@ use v5.18;
 use warnings;
 use Carp            qw[];
 use Errno           qw[ECHILD EINTR];
-use Log::Any        qw[$log];
 use POSIX           qw[WNOHANG];
 use Sys::Cmd::Error qw[throw];
 
@@ -192,13 +191,6 @@ sub stdout { __RO() if @_ > 1; $_[0]{'stdout'} // undef }
     },
   };
 
-sub BUILD {
-    my $self = shift;
-    $log->info( $self->status,
-        { cmd => $self->cmd, pid => $self->pid, pppid => $$ } );
-
-}
-
 sub cmdline {
     my $self = shift;
     if (wantarray) {
@@ -295,33 +287,13 @@ sub _wait_child {
     $self->status(
         do {
             if ( $self->signal != 0 ) {
-                $log->warn(
-                    'Killed',
-                    {
-                        cmd    => $self->cmd,
-                        pid    => $self->pid,
-                        signal => $self->signal,
-                        core   => $self->core
-                    }
-                );
+                'Killed';
             }
             elsif ( $self->exit != 0 ) {
-                $log->warn(
-                    'Non-zero exit',
-                    {
-                        cmd  => $self->cmd,
-                        pid  => $self->pid,
-                        exit => $self->exit
-                    }
-                );
+                'Non-zero exit';
             }
             else {
-                $log->info(
-                    'Terminated',
-                    {
-                        pid => $self->pid,
-                    }
-                );
+                'Terminated';
             }
         }
     );

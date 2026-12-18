@@ -10,6 +10,7 @@ use Encode::Locale  qw[$ENCODING_LOCALE];    # Also Creates the 'locale' alias
 use Encode          qw[decode encode resolve_alias];
 use Errno           qw[EINTR];
 use IO::Handle      qw[];
+use Log::Any        qw[$log];
 use Proc::FastSpawn qw[];
 use Sys::Cmd::Error qw[throw];
 use Sys::Cmd::Process;
@@ -528,6 +529,35 @@ sub _run {
     my $err_text = decode( $enc, $err_bytes );
     my $ok       = $proc->wait_child;
 
+    if ( $proc->signal != 0 ) {
+        $log->warn(
+            'Killed',
+            {
+                cmd    => $proc->cmd,
+                signal => $proc->signal,
+                core   => $proc->core
+            }
+        );
+    }
+    elsif ( $proc->exit != 0 ) {
+        $log->warn(
+            'Non-zero exit',
+            {
+                cmd  => $proc->cmd,
+                exit => $proc->exit
+            }
+        );
+    }
+    else {
+        $log->info(
+            'Terminated',
+            {
+                cmd => $proc->cmd,
+                pid => $proc->pid,
+            }
+        );
+    }
+
     if ( my $ref = $self->exit ) {
         $$ref = $proc->exit;
     }
@@ -562,6 +592,9 @@ sub spawn {
     my $cmd  = $self->_syscmd(@_);
     my $proc = $cmd->_spawn();
     $cmd->_write_input($proc);
+    $log->info( $proc->status,
+        { cmd => $proc->cmd, pid => $proc->pid, pppid => $$ } );
+
     return $proc;
 }
 

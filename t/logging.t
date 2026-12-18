@@ -26,13 +26,20 @@ subtest 'normal termination' => sub {
     @messages = ();
     run(@info);
 
-    my @started = events( 'info', qr/Started/ );
-    is( scalar @started, 1,                   'process start logged' );
-    is( $started[0][1],  'Sys::Cmd::Process', 'start category' );
-
     my @ended = events( 'info', qr/Terminated/ );
-    is( scalar @ended, 1,      'clean termination logged' );
-    is( $ended[0][0],  'info', 'clean termination is info level' );
+    is( scalar @ended, 1,          'clean termination logged' );
+    is( $ended[0][0],  'info',     'clean termination is info level' );
+    is( $ended[0][1],  'Sys::Cmd', 'termination category' );
+};
+
+subtest 'spawn logs start' => sub {
+    @messages = ();
+    my $proc = spawn(@info);
+    $proc->wait_child;
+
+    my @started = events( 'info', qr/Started/ );
+    is( scalar @started, 1,          'process start logged' );
+    is( $started[0][1],  'Sys::Cmd', 'start category' );
 };
 
 subtest 'non-zero exit' => sub {
@@ -49,9 +56,7 @@ subtest 'signal termination' => sub {
         skip 'signals do not work on Win32', 1 if MSWin32;
 
         @messages = ();
-        my $proc = spawn( $^X, '-e', 'sleep 10' );
-        kill 9, $proc->pid;
-        $proc->wait_child;
+        run( $^X, '-e', 'kill 9, $$', { exit => \my $exit } );
 
         my @warned = events( 'warning', qr/Killed/ );
         is( scalar @warned, 1, 'signal termination logged' );
