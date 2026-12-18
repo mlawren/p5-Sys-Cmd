@@ -195,15 +195,9 @@ sub _syscmd {
         }
         elsif ( ref $arg eq 'HASH' ) {
             my %next = %$arg;
-            if ( exists $next{cmd} ) {
-                my $cmd = delete $next{cmd} // throw("cmd must be defined");
-                ref $cmd eq 'ARRAY' || throw("cmd must be ARRAYREF");
-                throw('arguments must be defined')
-                  for grep { not defined } @$cmd;
-                $next{cmd} = [ @{ $merged{cmd} // [] }, map { qq{$_} } @$cmd ];
-            }
+            throw("cmd not valid here") if exists $next{cmd};
             if ( exists $next{env} ) {
-                my $env = delete $next{env} // throw("env must be defined");
+                my $env = delete $next{env};
                 ref $env eq 'HASH' || throw("env must be HASHREF");
                 $next{env} = { %{ $merged{env} // {} }, %$env };
             }

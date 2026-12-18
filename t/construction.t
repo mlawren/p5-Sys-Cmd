@@ -4,8 +4,8 @@ use warnings;
 
 use lib 't/lib';
 
-use Encode::Locale qw[$ENCODING_LOCALE];
-use Sys::Cmd;
+use Encode::Locale     qw[$ENCODING_LOCALE];
+use Sys::Cmd           qw[spawn];
 use Sys::Cmd::TestUtil qw[info_cmd temp_dir];
 use Test2::V0;
 
@@ -86,6 +86,19 @@ subtest 'invalid constructor arguments' => sub {
         dies { Sys::Cmd->new( cmd => [$perl], encoding => 'not-an-encoding' ) },
         qr/Unknown Encoding/,
         'unknown encoding'
+    );
+};
+
+subtest 'invalid runtime argument hashes' => sub {
+    like(
+        dies { spawn( { cmd => ['true'] } ) },
+        qr/cmd not valid here/,
+        'cmd in arg hash is rejected'
+    );
+    like(
+        dies { spawn( { env => [] } ) },
+        qr/env must be HASHREF/,
+        'env in arg hash must be a hashref'
     );
 };
 
