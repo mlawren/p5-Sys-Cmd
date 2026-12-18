@@ -524,32 +524,14 @@ sub _run {
     my $ok       = $proc->wait_child;
 
     if ( $proc->signal != 0 ) {
-        $log->warn(
-            'Killed',
-            {
-                cmd    => $proc->cmd,
-                signal => $proc->signal,
-                core   => $proc->core
-            }
-        );
+        $log->warn( 'signal:' . $proc->signal . ' core:' . $proc->core,
+            @{ $proc->cmd } );
     }
     elsif ( $proc->exit != 0 ) {
-        $log->warn(
-            'Non-zero exit',
-            {
-                cmd  => $proc->cmd,
-                exit => $proc->exit
-            }
-        );
+        $log->warn( 'exit:' . $proc->exit, @{ $proc->cmd } );
     }
     else {
-        $log->info(
-            'Terminated',
-            {
-                cmd => $proc->cmd,
-                pid => $proc->pid,
-            }
-        );
+        $log->info( 'exit:' . $proc->exit, @{ $proc->cmd } );
     }
 
     if ( my $ref = $self->exit ) {

@@ -26,7 +26,7 @@ subtest 'normal termination' => sub {
     @messages = ();
     run(@info);
 
-    my @ended = events( 'info', qr/Terminated/ );
+    my @ended = events( 'info', qr/^exit:0\b/ );
     is( scalar @ended, 1,          'clean termination logged' );
     is( $ended[0][0],  'info',     'clean termination is info level' );
     is( $ended[0][1],  'Sys::Cmd', 'termination category' );
@@ -46,9 +46,9 @@ subtest 'non-zero exit' => sub {
     @messages = ();
     run( @info, { env => { SYS_CMD_EXIT => 3 }, exit => \my $exit } );
 
-    my @warned = events( 'warning', qr/Non-zero exit/ );
-    is( scalar @warned, 1, 'non-zero exit logged' );
-    like( $warned[0][2], qr/exit => 3/, 'exit value in message' );
+    my @warned = events( 'warning', qr/^exit:3\b/ );
+    is( scalar @warned, 1,         'non-zero exit logged' );
+    is( $warned[0][0],  'warning', 'non-zero exit is warning level' );
 };
 
 subtest 'signal termination' => sub {
@@ -58,7 +58,7 @@ subtest 'signal termination' => sub {
         @messages = ();
         run( $^X, '-e', 'kill 9, $$', { exit => \my $exit } );
 
-        my @warned = events( 'warning', qr/Killed/ );
+        my @warned = events( 'warning', qr/^signal:9\b/ );
         is( scalar @warned, 1, 'signal termination logged' );
     }
 };
