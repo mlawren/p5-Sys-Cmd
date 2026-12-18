@@ -27,6 +27,7 @@ v0.986.5 (yyyy-mm-dd)
         - Move path lookup into Sys::Cmd constructor
         - tests: cover invalid cmd/env arguments
         - Log at level 'debug' instead of 'info' or 'warning'
+        - run: warn uncollected stdout on failure
 
     Packaging/Dependencies:
         - Added debian/ directory for direct deb packaging

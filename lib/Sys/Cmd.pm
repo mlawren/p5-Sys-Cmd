@@ -515,6 +515,14 @@ sub _run {
         $$ref = $proc->exit;
     }
     elsif ( !$ok ) {
+        if ( length $out_text ) {
+            if ( length $err_text ) {
+                warn $out_text =~ s/^/uncollected stdout: /gmr;
+            }
+            else {
+                $err_text = "[uncollected stdout]\n" . $out_text;
+            }
+        }
         throw( $err_text . $proc->status );
     }
 
