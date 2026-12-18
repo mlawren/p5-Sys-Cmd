@@ -178,17 +178,17 @@ my @fail = (
     {
         test    => 'command not found',
         cmdline => ['no_command_x77328efe'],
-        fail    => qr/^command not found/,
+        fail    => qr/command not found/,
     },
     {
         test    => 'not executable',
         cmdline => [__FILE__],
-        fail    => qr/^command not executable/,
+        fail    => qr/command not executable/,
     },
     {
         test    => 'execute a directory',
         cmdline => ['t'],
-        fail    => qr/^command not found/,
+        fail    => qr/command not found/,
     },
 );
 

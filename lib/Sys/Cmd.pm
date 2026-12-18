@@ -6,6 +6,8 @@ use warnings;
 
 use Carp            qw[];
 use Cwd             qw[getcwd];
+use File::Spec      qw[];
+use File::Which     qw[which];
 use Encode::Locale  qw[$ENCODING_LOCALE];    # Also Creates the 'locale' alias
 use Encode          qw[decode encode resolve_alias];
 use Errno           qw[EINTR];
@@ -123,12 +125,25 @@ sub out   { __RO() if @_ > 1; $_[0]{'out'}   // undef }
   {
     cmd => {
         isa => sub {
-            ref $_[0] eq 'ARRAY' || throw("cmd must be ARRAYREF");
-            @{ $_[0] }           || throw("Missing cmd elements");
-            if ( grep { !defined $_ } @{ $_[0] } ) {
-                throw('cmd array cannot contain undef elements');
+            throw("cmd must be ARRAYREF") unless ref $_[0] eq 'ARRAY';
+            my @cmd = @{ $_[0] };
+            throw("Missing cmd elements") unless @cmd;
+            throw('cmd array cannot contain undef elements')
+              if grep { !defined $_ } @cmd;
+
+            my $cmd0 = $cmd[0];
+            state %which;
+            if ( '' eq ref $cmd0 ) {
+                if ( File::Spec->splitdir($cmd0) == 1 ) {
+                    $cmd[0] = $which{$cmd0} ||= which($cmd0)
+                      || throw( 'command not found: ' . $cmd0 );
+                }
+
+                if ( !-x $cmd[0] ) {
+                    throw( 'command not executable: ' . $cmd[0] );
+                }
             }
-            $_[0];
+            \@cmd;
         },
     },
     _coderef => {
@@ -202,27 +217,6 @@ sub _syscmd {
         }
     }
 
-    my $cmd = $merged{cmd} // [];
-    state %which;
-
-    if (   @$cmd
-        && ( not exists $which{ $cmd->[0] } )
-        && ( 'CODE' ne ref $cmd->[0] ) )
-    {
-        my $cmd0 = $cmd->[0];
-        require File::Spec;
-        if ( File::Spec->splitdir( $cmd->[0] ) == 1 ) {
-            require File::Which;
-            $cmd->[0] = File::Which::which( $cmd->[0] )
-              || throw( 'command not found: ' . $cmd0 );
-        }
-
-        if ( !-x $cmd->[0] ) {
-            throw( 'command not executable: ' . $cmd->[0] );
-        }
-
-        $which{$cmd0}++;
-    }
     return $class->new(%merged);
 }
 

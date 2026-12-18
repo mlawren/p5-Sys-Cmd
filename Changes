@@ -24,6 +24,7 @@ v0.986.5 (yyyy-mm-dd)
         - Include parent PID in log info
         - Allow environment-only (no command) runsub/spawnsub
         - Stop run() from logging twice per process
+        - Move path lookup into Sys::Cmd constructor
 
     Packaging/Dependencies:
         - Added debian/ directory for direct deb packaging
